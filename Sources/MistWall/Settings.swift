@@ -261,12 +261,14 @@ struct Settings: Equatable, Codable {
     /// Strictly opt-in: syncs a static poster frame to macOS system desktop settings for Mission Control thumbnails.
     var syncStaticFrame: Bool = false
     var staticWallpaperBackups: [String: StaticWallpaperBackup]? = nil
+    /// Strictly opt-in: resumes playback during Mission Control on visible desktop spaces at the cost of waking decoders.
+    var playInMissionControl: Bool = false
 
     private enum CodingKeys: String, CodingKey {
         case assignments, pauseWhenCovered, pauseOnLowPower, pauseOnBattery, allPaused
         case screenKeys, ambiguousHardware, sharedProxies
         case catalog, rotations, syncMode, crossfade, launchInBackground
-        case syncStaticFrame, staticWallpaperBackups
+        case syncStaticFrame, staticWallpaperBackups, playInMissionControl
     }
 
     init(assignments: [String: Assignment] = [:], pauseWhenCovered: Bool = true,
@@ -275,7 +277,8 @@ struct Settings: Equatable, Codable {
          sharedProxies: [String: UUID]? = nil, catalog: [CatalogEntry]? = nil,
          rotations: [String: RotationRule]? = nil, syncMode: MultiScreenSyncMode = .independent,
          crossfade: Bool = true, launchInBackground: Bool = false,
-         syncStaticFrame: Bool = false, staticWallpaperBackups: [String: StaticWallpaperBackup]? = nil) {
+         syncStaticFrame: Bool = false, staticWallpaperBackups: [String: StaticWallpaperBackup]? = nil,
+         playInMissionControl: Bool = false) {
         self.assignments = assignments
         self.pauseWhenCovered = pauseWhenCovered
         self.pauseOnLowPower = pauseOnLowPower
@@ -291,6 +294,7 @@ struct Settings: Equatable, Codable {
         self.launchInBackground = launchInBackground
         self.syncStaticFrame = syncStaticFrame
         self.staticWallpaperBackups = staticWallpaperBackups
+        self.playInMissionControl = playInMissionControl
     }
 
     init(from decoder: Decoder) throws {
@@ -310,6 +314,7 @@ struct Settings: Equatable, Codable {
         launchInBackground = try c.decodeIfPresent(Bool.self, forKey: .launchInBackground) ?? false
         syncStaticFrame = try c.decodeIfPresent(Bool.self, forKey: .syncStaticFrame) ?? false
         staticWallpaperBackups = try c.decodeIfPresent([String: StaticWallpaperBackup].self, forKey: .staticWallpaperBackups)
+        playInMissionControl = try c.decodeIfPresent(Bool.self, forKey: .playInMissionControl) ?? false
     }
 
     func encode(to encoder: Encoder) throws {
@@ -342,6 +347,9 @@ struct Settings: Equatable, Codable {
         }
         if let staticWallpaperBackups, !staticWallpaperBackups.isEmpty {
             try c.encode(staticWallpaperBackups, forKey: .staticWallpaperBackups)
+        }
+        if playInMissionControl {
+            try c.encode(playInMissionControl, forKey: .playInMissionControl)
         }
     }
 

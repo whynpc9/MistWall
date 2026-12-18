@@ -28,6 +28,9 @@ private final class DesktopWindow: NSWindow {
     private var hibernateTask: Task<Void, Never>?
     private var hibernateGeneration: UInt64 = 0
     private var scheduledHibernateReason: PauseReason?
+    private var backdropTask: Task<Void, Never>?
+    private var backdropGeneration: UInt64 = 0
+    private var backdropTaskReason: PauseReason?
     private var savedTime: CMTime = .zero
     private var savedLoops = 0
     private var hibernated = false
@@ -49,6 +52,7 @@ private final class DesktopWindow: NSWindow {
     public var onReady: (() -> Void)?
     public var onFailure: (() -> Void)?
     public var onReason: ((PauseReason?) -> Void)?
+    public var onWindowVisibilityChanged: ((Bool) -> Void)?
 
     public var reason: PauseReason? { policy.reason(paused: paused, visible: visible) }
     public var windowIsVisible: Bool { window.occlusionState.contains(.visible) }
@@ -245,7 +249,10 @@ private final class DesktopWindow: NSWindow {
         apply()
     }
 
-    public func windowDidChangeOcclusionState(_ notification: Notification) { apply() }
+    public func windowDidChangeOcclusionState(_ notification: Notification) {
+        apply()
+        onWindowVisibilityChanged?(windowIsVisible)
+    }
 
     private func apply() {
         guard loaded, !stopped else { return }
@@ -256,13 +263,22 @@ private final class DesktopWindow: NSWindow {
                 queue.pause()
                 log.info("Pause: \(pauseReason.rawValue, privacy: .public)")
             }
-            // Drop any lingering freeze bitmap immediately on system sleep/lock/session switch.
-            if Self.isSystemInvisibleReason(pauseReason) || !windowIsVisible {
+            if Self.isSystemInvisibleReason(pauseReason) {
+                // Drop any lingering freeze bitmap immediately on system sleep/lock/session switch.
+                cancelBackdropRestore()
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
                 backdropLayer.contents = nil
+                CATransaction.commit()
                 cachedPoster = nil
+            } else if hibernated {
+                // If previously hibernated without a bitmap (e.g. after sleep/lock), restore a backdrop so
+                // Mission Control and Space transitions never expose a solid-black desktop window.
+                restoreHibernatedBackdropIfNeeded(for: pauseReason)
             }
             // If pause reason changed while a hibernation task was already sleeping/decoding, restart it cleanly.
             if scheduledHibernateReason != pauseReason, !hibernated {
+                hibernateGeneration &+= 1
                 hibernateTask?.cancel()
                 hibernateTask = nil
                 scheduledHibernateReason = nil
@@ -273,6 +289,7 @@ private final class DesktopWindow: NSWindow {
             hibernateTask?.cancel()
             hibernateTask = nil
             scheduledHibernateReason = nil
+            cancelBackdropRestore()
             if hibernated {
                 wake()
             } else if let queue, queue.rate == 0 {
@@ -287,6 +304,101 @@ private final class DesktopWindow: NSWindow {
         switch reason {
         case .sleep, .locked, .session: true
         case .user, .covered, .battery, .power, .thermal: false
+        }
+    }
+
+    private func cancelBackdropRestore() {
+        guard backdropTask != nil || backdropTaskReason != nil else { return }
+        backdropGeneration &+= 1
+        backdropTask?.cancel()
+        backdropTask = nil
+        backdropTaskReason = nil
+    }
+
+    private func coveredPosterBounds() -> CGSize {
+        let isPortrait = window.frame.height > window.frame.width
+        return isPortrait ? CGSize(width: 720, height: 1280) : CGSize(width: 1280, height: 720)
+    }
+
+    private func loadFreezeFrame(for pauseReason: PauseReason, targetTime: CMTime) async -> CGImage? {
+        if Self.isSystemInvisibleReason(pauseReason) {
+            return nil
+        }
+        if pauseReason == .covered {
+            // Covered by opaque windows or on another Space: reuse cached poster thumbnail instead of
+            // spawning AVAssetImageGenerator on every window maximize/minimize cycle, while keeping
+            // Mission Control and Space transitions free of black desktop flashes.
+            if let cachedPoster {
+                return cachedPoster
+            }
+            guard FileManager.default.isReadableFile(atPath: movie.url.path) else { return nil }
+            let poster = try? await PosterCache.shared.poster(
+                for: movie.url,
+                maximumSize: coveredPosterBounds()
+            )
+            if let poster, !stopped, let current = reason, !Self.isSystemInvisibleReason(current) {
+                cachedPoster = poster
+            }
+            return poster
+        }
+        // Visible pause (.user, .battery, .power, .thermal): capture current timestamp once, respecting orientation.
+        let isPortrait = window.frame.height > window.frame.width
+        let limitW: CGFloat = isPortrait ? 720 : 1280
+        let limitH: CGFloat = isPortrait ? 1280 : 720
+        let minW: CGFloat = isPortrait ? 360 : 640
+        let minH: CGFloat = isPortrait ? 640 : 360
+        let maxSize = CGSize(
+            width: min(limitW, max(minW, window.frame.width * window.backingScaleFactor)),
+            height: min(limitH, max(minH, window.frame.height * window.backingScaleFactor))
+        )
+        if FileManager.default.isReadableFile(atPath: movie.url.path),
+           let captured = await Self.captureFreezeFrame(url: movie.url, at: targetTime, maximumSize: maxSize) {
+            return captured
+        }
+        return cachedPoster
+    }
+
+    private func restoreHibernatedBackdropIfNeeded(for pauseReason: PauseReason) {
+        guard !stopped, hibernated, backdropLayer.contents == nil else { return }
+        if pauseReason == .covered, let cachedPoster {
+            cancelBackdropRestore()
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            backdropLayer.contents = cachedPoster
+            CATransaction.commit()
+            CATransaction.flush()
+            return
+        }
+        if backdropTask != nil {
+            if backdropTaskReason == pauseReason { return }
+            cancelBackdropRestore()
+        }
+        backdropGeneration &+= 1
+        let token = backdropGeneration
+        backdropTaskReason = pauseReason
+        let targetTime = savedTime
+        backdropTask = Task { [weak self] in
+            guard let self else { return }
+            let freezeFrame = await self.loadFreezeFrame(for: pauseReason, targetTime: targetTime)
+            guard !self.stopped, self.hibernated, !Task.isCancelled,
+                  self.backdropGeneration == token,
+                  let finalReason = self.reason,
+                  !Self.isSystemInvisibleReason(finalReason) else {
+                if self.backdropGeneration == token {
+                    self.backdropTask = nil
+                    self.backdropTaskReason = nil
+                }
+                return
+            }
+            if let freezeFrame {
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                self.backdropLayer.contents = freezeFrame
+                CATransaction.commit()
+                CATransaction.flush()
+            }
+            self.backdropTask = nil
+            self.backdropTaskReason = nil
         }
     }
 
@@ -321,46 +433,13 @@ private final class DesktopWindow: NSWindow {
         }
 
         var freezeFrame: CGImage?
-        if Self.isSystemInvisibleReason(currentReason) || !windowIsVisible {
-            // Display is asleep, locked, inactive, or on another full-screen Space:
+        if Self.isSystemInvisibleReason(currentReason) {
+            // Display is asleep, locked, or session-switched away:
             // skip disk reads & decoder spin-up completely and retain zero bitmap RAM.
             freezeFrame = nil
             cachedPoster = nil
-        } else if currentReason == .covered {
-            // Covered by opaque windows: reuse cached poster thumbnail instead of spawning
-            // AVAssetImageGenerator on every window maximize/minimize cycle.
-            let isPortrait = window.frame.height > window.frame.width
-            let posterBounds = isPortrait ? CGSize(width: 540, height: 960) : CGSize(width: 960, height: 540)
-            if let cachedPoster {
-                freezeFrame = cachedPoster
-            } else if FileManager.default.isReadableFile(atPath: movie.url.path) {
-                let poster = try? await PosterCache.shared.poster(
-                    for: movie.url,
-                    maximumSize: posterBounds
-                )
-                if hibernateGeneration == generation, reason == expectedReason, windowIsVisible {
-                    cachedPoster = poster
-                    freezeFrame = poster
-                }
-            }
         } else {
-            // Visible pause (.user, .battery, .power, .thermal): capture current timestamp once, respecting orientation.
-            let targetTime = savedTime
-            let isPortrait = window.frame.height > window.frame.width
-            let limitW: CGFloat = isPortrait ? 720 : 1280
-            let limitH: CGFloat = isPortrait ? 1280 : 720
-            let minW: CGFloat = isPortrait ? 360 : 640
-            let minH: CGFloat = isPortrait ? 640 : 360
-            let maxSize = CGSize(
-                width: min(limitW, max(minW, window.frame.width * window.backingScaleFactor)),
-                height: min(limitH, max(minH, window.frame.height * window.backingScaleFactor))
-            )
-            if FileManager.default.isReadableFile(atPath: movie.url.path),
-               let captured = await Self.captureFreezeFrame(url: movie.url, at: targetTime, maximumSize: maxSize) {
-                freezeFrame = captured
-            } else {
-                freezeFrame = cachedPoster
-            }
+            freezeFrame = await loadFreezeFrame(for: currentReason, targetTime: savedTime)
         }
 
         guard !stopped, !hibernated, loaded, !Task.isCancelled,
@@ -372,8 +451,8 @@ private final class DesktopWindow: NSWindow {
             }
             return
         }
-        // Re-validate visibility/system state after suspension so entering sleep/lock mid-decode never commits a bitmap.
-        if Self.isSystemInvisibleReason(finalReason) || !windowIsVisible {
+        // Re-validate system state after suspension so entering sleep/lock mid-decode never commits a bitmap.
+        if Self.isSystemInvisibleReason(finalReason) {
             freezeFrame = nil
             cachedPoster = nil
         } else if finalReason != expectedReason {
@@ -390,6 +469,7 @@ private final class DesktopWindow: NSWindow {
         backdropLayer.contents = freezeFrame
         teardownActivePipeline()
         CATransaction.commit()
+        CATransaction.flush()
         hibernated = true
         hibernateTask = nil
         scheduledHibernateReason = nil
@@ -496,6 +576,8 @@ private final class DesktopWindow: NSWindow {
         stopped = true
         hibernateTask?.cancel()
         hibernateTask = nil
+        scheduledHibernateReason = nil
+        cancelBackdropRestore()
         cancelWake()
         teardownActivePipeline()
         backdropLayer.contents = nil
@@ -506,5 +588,6 @@ private final class DesktopWindow: NSWindow {
         onReady = nil
         onReason = nil
         onFailure = nil
+        onWindowVisibilityChanged = nil
     }
 }

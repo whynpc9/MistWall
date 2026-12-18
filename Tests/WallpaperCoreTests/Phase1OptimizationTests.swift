@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import Foundation
 import Testing
@@ -185,6 +186,69 @@ private func makeScratch() -> SettingsFiles {
     #expect(player.lastWakeLatencyMs != nil)
 }
 
+@Test @MainActor func fullOcclusionKeepsPosterBackdropAndSleepWakeRestoresIt() async throws {
+    let movie = try await Movie(url: sampleVideo)
+    let frame = CGRect(x: 40, y: 40, width: 320, height: 180)
+    let player = DesktopPlayer(movie: movie, frame: frame, sizing: .fill)
+    defer { player.stop() }
+    player.hibernationDelay = .milliseconds(150)
+
+    var policy = PlaybackPolicy()
+    policy.pauseWhenCovered = true
+    player.configure(policy, paused: false)
+    for _ in 0..<80 where !player.ready {
+        try await Task.sleep(for: .milliseconds(40))
+    }
+    try #require(player.ready)
+
+    // Cover the desktop window completely with an opaque window so WindowServer marks it invisible (`!windowIsVisible`),
+    // matching native full-screen Spaces / 100%-covered displays.
+    let cover = NSWindow(contentRect: frame.insetBy(dx: -8, dy: -8), styleMask: .borderless, backing: .buffered, defer: false)
+    cover.isReleasedWhenClosed = false
+    cover.isOpaque = true
+    cover.backgroundColor = .darkGray
+    cover.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopWindow)) + 2)
+    cover.collectionBehavior = [.canJoinAllSpaces, .stationary]
+    cover.orderFrontRegardless()
+    defer {
+        cover.orderOut(nil)
+        cover.close()
+    }
+
+    // Yield briefly so WindowServer can deliver NSWindow.didChangeOcclusionStateNotification when active.
+    for _ in 0..<25 where player.windowIsVisible {
+        try await Task.sleep(for: .milliseconds(30))
+    }
+    if player.windowIsVisible {
+        // Fallback for non-GUI xctest sessions where WindowServer does not deliver occlusionState updates.
+        player.setOccluded(true)
+    }
+    for _ in 0..<60 where !player.isHibernated {
+        try await Task.sleep(for: .milliseconds(40))
+    }
+    #expect(player.reason == .covered)
+    #expect(player.isHibernated)
+    // Must retain the cached poster backdrop (not black) so Mission Control & Space switches never flash black.
+    #expect(player.hasFreezeBackdrop)
+
+    // Entering system sleep drops the bitmap immediately for zero sleep RAM.
+    policy.sleeping = true
+    player.configure(policy, paused: false)
+    #expect(player.reason == .sleep)
+    #expect(!player.hasFreezeBackdrop)
+
+    // Waking from sleep directly into a covered state must automatically restore the backdrop while staying hibernated.
+    policy.sleeping = false
+    player.configure(policy, paused: false)
+    #expect(player.reason == .covered)
+    #expect(player.isHibernated)
+    for _ in 0..<60 where !player.hasFreezeBackdrop {
+        try await Task.sleep(for: .milliseconds(40))
+    }
+    #expect(player.hasFreezeBackdrop)
+    #expect(player.isHibernated)
+}
+
 @Test func sweepLineOcclusionAndWindowServerShortCircuit() {
     let target = CGRect(x: 0, y: 0, width: 100, height: 100)
     // Overlapping rectangles: [0..60, 0..60] (3600) + [40..100, 40..100] (3600) - overlap [40..60, 40..60] (400) = 6800 -> 0.68
@@ -325,4 +389,88 @@ private func makeScratch() -> SettingsFiles {
     }
     let fraction = WindowOcclusion.coveredFraction(of: target, by: rects)
     #expect(abs(fraction - 0.896) < 0.0001)
+}
+
+@Test func missionControlPlaybackOptionIsOptInAndRespectsWindowServerVisibility() throws {
+    let dockPID: Int32 = 51548
+    let appPID: Int32 = 777
+    let ownPID: Int32 = 1
+
+    let desktopDisplay = WindowOcclusion.DisplayArea(
+        id: "desktop",
+        frame: CGRect(x: 0, y: 0, width: 1728, height: 1117),
+        visibleFrame: CGRect(x: 0, y: 0, width: 1728, height: 1084),
+        alreadyHiddenByWindowServer: false
+    )
+    let nativeFullScreenDisplay = WindowOcclusion.DisplayArea(
+        id: "fullscreen",
+        frame: CGRect(x: -1920, y: 37, width: 1920, height: 1080),
+        visibleFrame: CGRect(x: -1920, y: 37, width: 1920, height: 1080),
+        alreadyHiddenByWindowServer: true
+    )
+    let displays = [desktopDisplay, nativeFullScreenDisplay]
+
+    // Normal Dock bar (layer 20) must never be misclassified as Mission Control.
+    let normalDockBar = [
+        WindowOcclusion.WindowRect(bounds: CGRect(x: 100, y: 1040, width: 1200, height: 77), layer: 20, alpha: 1, ownerPID: dockPID)
+    ]
+    #expect(WindowOcclusion.missionControlDisplays(displays: displays, primaryHeight: 1117, windows: normalDockBar, dockPID: dockPID).isEmpty)
+
+    // Empty desktop with Mission Control active: Dock's layer-18 & layer-0 overlays must NOT falsely occlude an empty desktop.
+    let emptyDesktopMC = [
+        WindowOcclusion.WindowRect(bounds: CGRect(x: 0, y: 0, width: 1728, height: 1117), layer: 18, alpha: 1, ownerPID: dockPID),
+        WindowOcclusion.WindowRect(bounds: CGRect(x: 0, y: 0, width: 1728, height: 1117), layer: 0, alpha: 1, ownerPID: dockPID)
+    ]
+    #expect(WindowOcclusion.occludedDisplays(
+        displays: [desktopDisplay],
+        primaryHeight: 1117,
+        windows: emptyDesktopMC,
+        ignoringPID: ownPID,
+        dockPID: dockPID,
+        allowMissionControlPlayback: false
+    ).isEmpty)
+
+    // Maximized window shrunk by macOS Mission Control (layer 0 bounds smaller than full screen) + active Dock layer-18 overlays.
+    let shrunkWindowWithMC = [
+        WindowOcclusion.WindowRect(bounds: CGRect(x: 120, y: 260, width: 1100, height: 640), layer: 0, alpha: 1, ownerPID: appPID),
+        WindowOcclusion.WindowRect(bounds: CGRect(x: 0, y: 0, width: 1728, height: 1117), layer: 18, alpha: 1, ownerPID: dockPID),
+        WindowOcclusion.WindowRect(bounds: CGRect(x: -1920, y: 0, width: 1920, height: 1080), layer: 18, alpha: 1, ownerPID: dockPID)
+    ]
+    #expect(WindowOcclusion.missionControlDisplays(
+        displays: displays,
+        primaryHeight: 1117,
+        windows: shrunkWindowWithMC,
+        dockPID: dockPID
+    ) == ["desktop", "fullscreen"])
+
+    // Default (opt-in OFF): previously covered desktop STAYS occluded even when macOS shrinks window bounds in Mission Control,
+    // preserving the zero-cost static poster backdrop without waking decoders.
+    #expect(WindowOcclusion.occludedDisplays(
+        displays: displays,
+        primaryHeight: 1117,
+        windows: shrunkWindowWithMC,
+        ignoringPID: ownPID,
+        dockPID: dockPID,
+        allowMissionControlPlayback: false,
+        previouslyOccluded: ["desktop", "fullscreen"]
+    ) == ["desktop", "fullscreen"])
+
+    // Opt-in ON: visible desktop display unoccludes to resume playback, while native full-screen Space remains occluded.
+    #expect(WindowOcclusion.occludedDisplays(
+        displays: displays,
+        primaryHeight: 1117,
+        windows: shrunkWindowWithMC,
+        ignoringPID: ownPID,
+        dockPID: dockPID,
+        allowMissionControlPlayback: true,
+        previouslyOccluded: ["desktop", "fullscreen"]
+    ) == ["fullscreen"])
+
+    // Settings defaults to false (backward-compatible with legacy JSON) and round-trips when enabled.
+    let legacy = Data(#"{"assignments":{},"allPaused":false,"pauseWhenCovered":true,"pauseOnLowPower":true}"#.utf8)
+    var decoded = try JSONDecoder().decode(Settings.self, from: legacy)
+    #expect(decoded.playInMissionControl == false)
+    decoded.playInMissionControl = true
+    let roundTripped = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(decoded))
+    #expect(roundTripped.playInMissionControl == true)
 }

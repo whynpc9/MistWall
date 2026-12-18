@@ -257,6 +257,10 @@ private func powerSourceCallback(_ context: UnsafeMutableRawPointer?) {
             guard let self, let slot, self.settings.syncStaticFrame else { return }
             self.scheduleStaticWallpaperSync(for: slot)
         }
+        slot.onWindowVisibilityChanged = { [weak self] visible in
+            guard let self, self.settings.playInMissionControl, visible else { return }
+            self.windowsChanged()
+        }
         slot.onUserSelectedSource = { [weak self] source, bookmark in
             guard let self else { return }
             self.settings.recordCatalogUse(of: source, bookmark: bookmark)
@@ -576,6 +580,9 @@ private func powerSourceCallback(_ context: UnsafeMutableRawPointer?) {
             slots.forEach { $0.crossfadeEnabled = value }
         }
         refresh()
+        if key == \.playInMissionControl {
+            windowsChanged()
+        }
         save()
     }
 
@@ -990,6 +997,9 @@ private func powerSourceCallback(_ context: UnsafeMutableRawPointer?) {
             )
         }
         let ownPID = ProcessInfo.processInfo.processIdentifier
+        let dockPID = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.dock").first?.processIdentifier
+        let allowMissionControl = settings.playInMissionControl
+        let previouslyOccluded = Set(slots.filter(\.isOccluded).map(\.id))
 
         // Fast path: every display is already marked hidden by WindowServer (e.g. native full-screen Spaces).
         if displays.allSatisfy(\.alreadyHiddenByWindowServer) {
@@ -1001,14 +1011,25 @@ private func powerSourceCallback(_ context: UnsafeMutableRawPointer?) {
         let snapshot = await Task.detached(priority: .utility) {
             let windows = WindowOcclusion.currentOnScreenWindows()
             let signature = WindowOcclusion.geometrySignature(windows: windows, ignoringPID: ownPID)
+            let mcDisplays = allowMissionControl
+                ? WindowOcclusion.missionControlDisplays(
+                    displays: displays,
+                    primaryHeight: primaryHeight,
+                    windows: windows,
+                    dockPID: dockPID
+                )
+                : []
             let occluded = WindowOcclusion.occludedDisplays(
                 displays: displays,
                 primaryHeight: primaryHeight,
                 windows: windows,
-                ignoringPID: ownPID
+                ignoringPID: ownPID,
+                dockPID: dockPID,
+                allowMissionControlPlayback: allowMissionControl,
+                previouslyOccluded: previouslyOccluded
             )
             let idle = WindowOcclusion.userIdleSeconds()
-            return (occluded, signature, idle)
+            return (occluded, signature, idle, !mcDisplays.isEmpty)
         }.value
 
         // Drop stale out-of-order snapshots if a newer event-driven check or topology sync intervened.
@@ -1021,8 +1042,16 @@ private func powerSourceCallback(_ context: UnsafeMutableRawPointer?) {
             slot.setOccluded(nextOccluded)
         }
 
-        if stateChanged || snapshot.1 != lastWindowSignature {
+        let anyCovered = !snapshot.0.isEmpty
+        if allowMissionControl && snapshot.3 {
+            // While Mission Control is active, poll quickly so exiting restores occlusion promptly.
             lastWindowSignature = snapshot.1
+            currentPollSeconds = 0.6
+        } else if stateChanged || snapshot.1 != lastWindowSignature {
+            lastWindowSignature = snapshot.1
+            currentPollSeconds = 1.5
+        } else if allowMissionControl && anyCovered {
+            // Opt-in Mission Control playback: cap covered idle backoff so entering Mission Control responds within ~1.5s.
             currentPollSeconds = 1.5
         } else if snapshot.2 > 15 {
             currentPollSeconds = 6.0

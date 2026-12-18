@@ -157,6 +157,15 @@ struct ControlPanel: View {
                 policy("切换时平滑淡入淡出", \.crossfade)
                 policy("被窗口遮挡时暂停", \.pauseWhenCovered)
                     .help("全屏或最大化窗口遮挡桌面时自动暂停，并延迟释放解码缓存")
+                VStack(alignment: .leading, spacing: 2) {
+                    policy("调度中心时恢复播放", \.playInMissionControl)
+                        .disabled(!model.settings.pauseWhenCovered)
+                    Text("开启会唤醒解码器、略增切窗能耗与轮询，原生全屏背景除外")
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .help("默认关闭。开启后在普通桌面空间进入 Mission Control 时会放行遮挡暂停并恢复播放：可能重新拉起视频解码器（高频切窗会削弱休眠省电收益、存在约 0.5–1.5 秒响应延迟），原生全屏 App 空间背后的系统壁纸不适用。")
                 policy("使用电池时暂停", \.pauseOnBattery)
                 policy("低电量模式时暂停", \.pauseOnLowPower)
                 Toggle("同步静帧到调度中心", isOn: Binding(

@@ -165,30 +165,86 @@ public enum WindowOcclusion {
         return hash
     }
 
-    /// Evaluates which displays are occluded by opaque standard-layer windows (excluding `ignoringPID`).
+    /// Minimum fraction of a display's full frame covered by a Dock Mission Control overlay (`layer == 18`)
+    /// to treat Mission Control / App Exposé as active on that display.
+    public static let missionControlLayer: Int = 18
+    public static let missionControlCoverageThreshold: Double = 0.90
+
+    /// Returns the display IDs where macOS Mission Control / App Exposé is currently active,
+    /// detected via Dock's full-display `layer == 18` overlay window (no Screen Recording permission required).
+    public static func missionControlDisplays(
+        displays: [DisplayArea],
+        primaryHeight: CGFloat,
+        windows: [WindowRect],
+        dockPID: Int32?
+    ) -> Set<String> {
+        guard let dockPID, dockPID > 0 else { return [] }
+        let overlays = windows.compactMap { win -> CGRect? in
+            guard win.ownerPID == dockPID,
+                  win.layer == missionControlLayer,
+                  win.alpha >= 0.99,
+                  win.bounds.width > 1, win.bounds.height > 1 else { return nil }
+            return win.bounds
+        }
+        guard !overlays.isEmpty else { return [] }
+
+        var active = Set<String>()
+        for display in displays {
+            let cgFrame = toCG(display.frame, primaryHeight: primaryHeight)
+            guard cgFrame.width > 0, cgFrame.height > 0 else { continue }
+            if coveredFraction(of: cgFrame, by: overlays) >= missionControlCoverageThreshold {
+                active.insert(display.id)
+            }
+        }
+        return active
+    }
+
+    /// Evaluates which displays are occluded by opaque standard-layer windows (excluding `ignoringPID` and `dockPID`).
     /// Also strips top menu-bar strips (`layer == 24`) on secondary displays whose `visibleFrame` still includes the menu bar.
+    /// During Mission Control (when macOS shrinks normal windows' reported bounds), `allowMissionControlPlayback == true`
+    /// treats visible displays as unoccluded so playback resumes, whereas `allowMissionControlPlayback == false` preserves
+    /// `previouslyOccluded` so hibernated screens stay on their static poster backdrop without waking decoders.
     public static func occludedDisplays(
         displays: [DisplayArea],
         primaryHeight: CGFloat,
         windows: [WindowRect],
         ignoringPID: Int32,
+        dockPID: Int32? = nil,
+        allowMissionControlPlayback: Bool = false,
+        previouslyOccluded: Set<String> = [],
         threshold: Double = defaultThreshold
     ) -> Set<String> {
         let menuBarLevel = Int(CGWindowLevelForKey(.mainMenuWindow))
         let menuBars = windows.filter { $0.layer == menuBarLevel && $0.bounds.height > 0 && $0.bounds.height <= 64 }
         let occluders = windows.compactMap { win -> CGRect? in
             guard win.ownerPID != ignoringPID,
+                  win.ownerPID != dockPID,
                   win.layer >= 0, win.layer < 20,
                   win.alpha >= 0.99,
                   win.bounds.width > 1, win.bounds.height > 1 else { return nil }
             return win.bounds
         }
+        let mcDisplays = missionControlDisplays(
+            displays: displays,
+            primaryHeight: primaryHeight,
+            windows: windows,
+            dockPID: dockPID
+        )
 
         var occluded = Set<String>()
         for display in displays {
             if display.alreadyHiddenByWindowServer {
                 occluded.insert(display.id)
                 continue
+            }
+            if mcDisplays.contains(display.id) {
+                if allowMissionControlPlayback {
+                    continue
+                }
+                if previouslyOccluded.contains(display.id) {
+                    occluded.insert(display.id)
+                    continue
+                }
             }
             guard !occluders.isEmpty else { continue }
             var usable = toCG(display.visibleFrame.isEmpty ? display.frame : display.visibleFrame,

@@ -21,7 +21,7 @@ This roadmap is grounded in research across the open-source macOS dynamic wallpa
 
 ### Phase 1 (P0): Performance Core Hardening, External Storage / File Resilience & Diagnostics
 
-1. **Eliminate Hibernation Frame-Grab Decode Spikes**: Skip `AVAssetImageGenerator` snapshots and clear static bitmaps during lock screen, sleep, session switch-out, or when windows are completely invisible; reuse cached poster thumbnails on desktop occlusion hibernation to combine zero disk wakeups with flicker-free wake.
+1. **Eliminate Hibernation Frame-Grab Decode Spikes**: Skip `AVAssetImageGenerator` snapshots and clear static bitmaps during lock screen, sleep, or session switch-out; reuse cached poster thumbnails on desktop and full-screen occlusion hibernation to combine zero decoder spikes with black-free Mission Control and Space transitions.
 2. **Same-Source Proxy Deduplication & Reference Counting**: Share a single encode task and `.mov` proxy file when multiple displays choose the same source and preset, reclaiming files safely via global reference counting.
 3. **Background Adaptive Occlusion Detection**: Move `CGWindowListCopyWindowInfo` and the `O(N log N)` scanline area union off the main thread, apply adaptive `1.5s → 6.0s` backoff using HID idle time and window layout hashes, and short-circuit displays whose `NSWindow.occlusionState` is invisible.
 4. **Three-Tier Proxy Presets & HDR Tone Mapping**: Provide Saver / Balanced / Sharp offline HEVC presets; write explicit Rec.709 color properties when converting HDR (BT.2020 PQ/HLG) sources to SDR proxies; cache control panel first-frame posters on disk.

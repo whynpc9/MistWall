@@ -33,6 +33,8 @@ import WallpaperCore
     var onUserSelectedSource: ((Source, Data?) -> Void)?
     /// Fired whenever a new playback stream (`currentURL`) is installed (including Light/Dark appearance flips).
     var onPlaybackInstalled: (() -> Void)?
+    /// Fired when WindowServer changes the desktop window's occlusion visibility state.
+    var onWindowVisibilityChanged: ((Bool) -> Void)?
     var crossfadeEnabled = true
     private(set) var darkAppearance = false
 
@@ -87,6 +89,8 @@ import WallpaperCore
         pending?.configure(policy, paused: assignment?.paused ?? false)
     }
 
+    var isOccluded: Bool { occluded }
+
     func setOccluded(_ occluded: Bool) {
         guard self.occluded != occluded else { return }
         self.occluded = occluded
@@ -125,7 +129,9 @@ import WallpaperCore
         let left = content
         let right = other.content
         left.player?.onReason = nil
+        left.player?.onWindowVisibilityChanged = nil
         right.player?.onReason = nil
+        right.player?.onWindowVisibilityChanged = nil
         adopt(right, assignment: local)
         other.adopt(left, assignment: remote)
     }
@@ -151,6 +157,9 @@ import WallpaperCore
         player.setSizing(assignment.sizing)
         player.setOccluded(occluded)
         player.onReason = { [weak self] in self?.reason = $0 }
+        player.onWindowVisibilityChanged = { [weak self] visible in
+            self?.onWindowVisibilityChanged?(visible)
+        }
         player.onFailure = { [weak self, weak player] in
             guard let self, let player, self.player === player else { return }
             player.stop()
@@ -439,6 +448,7 @@ import WallpaperCore
         onProxyUpdated = nil
         onUserSelectedSource = nil
         onPlaybackInstalled = nil
+        onWindowVisibilityChanged = nil
         stopPlayback()
     }
 
@@ -619,6 +629,7 @@ import WallpaperCore
             if shouldFade, let outgoing {
                 outgoing.onReason = nil
                 outgoing.onFailure = nil
+                outgoing.onWindowVisibilityChanged = nil
                 self.retiring.append(outgoing)
                 candidate.fadeIn(duration: 0.38) { [weak self, weak outgoing] in
                     outgoing?.stop()
