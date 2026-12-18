@@ -6,20 +6,28 @@ struct ArrangementView: View {
     let model: WallController
     @GestureState private var drag: DragGesture.Value?
 
+    private var swapHint: String {
+        if model.slots.contains(where: { $0.assignment == nil }) {
+            return "点按选择，拖动交换壁纸。移到空屏时默认填满并播放。"
+        }
+        return "点按选择，拖动交换壁纸。各屏保留画面比例和暂停状态。"
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("显示器排列").font(.system(size: 16, weight: .semibold))
-                    Text("点按选择，拖到另一屏交换壁纸")
-                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text(swapHint)
+                        .font(.system(size: 11)).foregroundStyle(Theme.supportingText)
                 }
                 Spacer(minLength: 10)
                 Button { model.identify() } label: {
-                    PanelLabel(title: "识别", icon: .hash, size: 13)
+                    Label("识别", systemImage: "number")
                 }.controlSize(.small).help("在每块屏幕上短暂显示编号")
                 exchangeMenu
             }
+            .tint(.primary)
             GeometryReader { geometry in
                 let layout = ScreenLayout(displays: model.slots.map(\.monitor.frame), in: geometry.size)
                 let source = drag.flatMap { layout.target(at: $0.startLocation) }
@@ -35,19 +43,22 @@ struct ArrangementView: View {
                                 .contentShape(.rect)
                                 .onTapGesture { model.selection = slot.id }
                                 .accessibilityElement(children: .ignore)
-                                .accessibilityLabel("\(index + 1) 号屏，\(slot.monitor.name)，\(slot.assignment?.source.label ?? "系统壁纸")")
+                                .accessibilityLabel("\(index + 1) 号屏，\(slot.monitor.isMain ? "主屏，" : "")\(slot.monitor.name)，\(slot.activeSource?.label ?? "系统壁纸")")
+                                .accessibilityValue(slot.status)
+                                .accessibilityAddTraits(slot.id == model.selected?.id ? .isSelected : [])
                                 .accessibilityAddTraits(.isButton)
                                 .accessibilityAction { model.selection = slot.id }
-                                .help("\(slot.monitor.name) · \(slot.assignment?.source.label ?? "系统壁纸") · \(slot.status)")
+                                .help("\(slot.monitor.name) · \(slot.activeSource?.label ?? "系统壁纸") · \(slot.status)")
                                 .opacity(source == index ? 0.48 : 1)
                                 .position(x: rect.midX, y: rect.midY)
                         }
                     }
                     if let drag, let source {
                         let ok = target.map { model.canSwap(model.slots[source], model.slots[$0]) } == true
+                        let foreground = ok ? Theme.onAccent : Color.white
                         PanelLabel(title: ok ? "松开交换" : "屏幕 \(source + 1)",
-                                   icon: .arrowLeftRight, size: 14, color: .white)
-                            .font(.callout.bold()).foregroundStyle(.white)
+                                   icon: .arrowLeftRight, size: 14, color: foreground)
+                            .font(.callout.bold()).foregroundStyle(foreground)
                             .padding(.horizontal, 11).padding(.vertical, 7)
                             .background(ok ? Theme.accent : .black.opacity(0.8), in: .capsule)
                             .allowsHitTesting(false)
@@ -79,14 +90,14 @@ struct ArrangementView: View {
                     Button {
                         model.swap(source, target)
                     } label: {
-                        Text("\(model.number(of: target)) · \(target.monitor.name)　\(target.assignment?.source.label ?? "系统壁纸")")
+                        Text("\(model.number(of: target)) · \(target.monitor.name)　\(target.activeSource?.label ?? "系统壁纸")")
                     }.disabled(!model.canSwap(source, target))
                 }
             }
         } label: { Label("交换壁纸", systemImage: "arrow.left.arrow.right") }
         .controlSize(.small)
         .fixedSize()
-        .help("与另一块屏交换视频，保留各自的缩放和暂停状态")
+        .help("只交换视频，各屏保留画面比例和暂停状态。空屏默认填满并播放。")
     }
 }
 
@@ -96,6 +107,7 @@ private struct ScreenTile: View {
     let selected: Bool
     let highlighted: Bool
     @State private var poster: CGImage?
+    @State private var hovering = false
 
     var body: some View {
         GeometryReader { geo in
@@ -110,28 +122,25 @@ private struct ScreenTile: View {
                               color: slot.missingReason != nil ? Theme.caution : .secondary)
                 }
                 if slot.monitor.isMain {
-                    Capsule().fill(.white.opacity(0.95)).frame(width: geo.size.width * 0.47, height: 3)
-                        .frame(maxHeight: .infinity, alignment: .top).padding(.top, 6)
+                    Rectangle().fill(.white.opacity(0.42)).frame(height: 3)
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .padding(.top, selected || highlighted ? 3 : 1)
                 }
-                if geo.size.height >= 35 {
-                    Text("\(number)").font(.system(size: 12, weight: .bold, design: .rounded))
-                        .frame(width: 21, height: 21)
-                        .background(selected ? Theme.accent : .black.opacity(0.68), in: .circle)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(7)
-                    if slot.missingReason != nil || slot.usingOfflineProxyFallback {
-                        PanelIcon(name: .hardDrive, size: 12, color: .black.opacity(0.78))
-                            .frame(width: 20, height: 20)
-                            .background(Theme.OnMedia.caution.opacity(0.9), in: .circle)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(7)
-                    } else if slot.reason != nil {
-                        PanelIcon(name: .pause, size: 12, color: .white)
-                            .frame(width: 20, height: 20).background(.black.opacity(0.68), in: .circle)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(7)
-                    }
+                if hovering, slot.assignment != nil, slot.canTransfer,
+                   geo.size.height >= 72, geo.size.width >= 86 {
+                    Label("拖动交换", systemImage: "arrow.left.arrow.right")
+                        .font(.system(size: 10, weight: .medium))
+                        .padding(.horizontal, 7).padding(.vertical, 4)
+                        .background(.black.opacity(0.68), in: .capsule)
+                        .frame(maxHeight: .infinity, alignment: .top).padding(.top, 9)
+                }
+                if geo.size.height >= 35, geo.size.width >= 35 {
+                    caption(in: geo.size)
                 }
             }
             .foregroundStyle(.white)
             .clipShape(shape)
+            .onHover { hovering = $0 }
             .overlay(shape.strokeBorder(highlighted ? Theme.caution : (selected ? Theme.accent : Color.primary.opacity(0.14)),
                                         lineWidth: highlighted || selected ? 3 : 1))
             .shadow(color: .black.opacity(0.11), radius: 3, y: 2)
@@ -141,6 +150,57 @@ private struct ScreenTile: View {
             guard let url = slot.currentURL else { return }
             let next = try? await Movie.poster(url: url, maximumSize: CGSize(width: 440, height: 300))
             if !Task.isCancelled { poster = next }
+        }
+    }
+
+    private func caption(in size: CGSize) -> some View {
+        let showMain = slot.monitor.isMain && size.width >= 98
+        let showTitle = size.height >= 72 && size.width >= (showMain ? 196 : 158)
+            && slot.info != nil && slot.missingReason == nil && !slot.loading
+        return HStack(spacing: 6) {
+            Text("\(number)").font(.system(size: 12, weight: .bold, design: .rounded))
+                .frame(width: 21, height: 21)
+                .foregroundStyle(selected ? Theme.onAccent : .white)
+                .background(selected ? Theme.accent : .black.opacity(0.68), in: .circle)
+            if showMain {
+                Text("主屏").font(.system(size: 10, weight: .semibold))
+                    .padding(.horizontal, 6).frame(height: 19)
+                    .background(.black.opacity(0.62), in: .capsule)
+                    .fixedSize()
+            }
+            if showTitle, let source = slot.activeSource {
+                Text(source.label)
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(1).truncationMode(.middle)
+                    .shadow(color: .black.opacity(0.6), radius: 2, y: 1)
+            }
+            Spacer(minLength: 0)
+            if slot.missingReason != nil || slot.usingOfflineProxyFallback {
+                if size.width >= 64 {
+                    PanelIcon(name: .hardDrive, size: 12, color: .black.opacity(0.78))
+                        .frame(width: 20, height: 20)
+                        .background(Theme.OnMedia.caution.opacity(0.9), in: .circle)
+                }
+            } else if slot.info != nil, !slot.loading, size.width >= (showMain ? 140 : 102) {
+                HStack(spacing: 4) {
+                    Circle().fill(slot.reason == nil ? Theme.OnMedia.accent : .white.opacity(0.8))
+                        .frame(width: 6, height: 6)
+                    Text(slot.reason == nil ? "播放中" : "已暂停")
+                        .font(.system(size: 10, weight: .medium))
+                }
+                .padding(.horizontal, 7).frame(height: 21)
+                .background(.black.opacity(0.68), in: .capsule)
+                .fixedSize()
+            }
+        }
+        .padding(7)
+        .frame(maxHeight: .infinity, alignment: .bottom)
+        .background(alignment: .bottom) {
+            if showTitle {
+                LinearGradient(colors: [.clear, .black.opacity(0.82)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: 52)
+            }
         }
     }
 }

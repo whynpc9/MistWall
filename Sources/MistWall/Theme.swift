@@ -9,6 +9,8 @@ enum Theme {
         light: NSColor(srgbRed: 0.329, green: 0.353, blue: 0.816, alpha: 1),
         dark: NSColor(srgbRed: 0.576, green: 0.600, blue: 0.973, alpha: 1)
     )
+    /// The accent becomes pale indigo in Dark Mode. Invert the label on solid fills.
+    static let onAccent = appearanceAware(light: .white, dark: .black)
     static let caution = appearanceAware(
         light: NSColor(srgbRed: 0.722, green: 0.471, blue: 0.067, alpha: 1),
         dark: NSColor(srgbRed: 0.937, green: 0.729, blue: 0.333, alpha: 1)
@@ -25,6 +27,7 @@ enum Theme {
         static let alert = Color(red: 1.0, green: 0.608, blue: 0.459)
     }
 
+    static let supportingText = Color.primary.opacity(0.8)
     static let cardFill = Color.primary.opacity(0.045)
     static let cardStroke = Color.primary.opacity(0.07)
     static let cardRadius: CGFloat = 12
@@ -40,6 +43,7 @@ enum Theme {
 /// natively, so none of the package's JavaScriptCore motion path is ever loaded.
 /// Menus and their labels keep SF Symbols, the only content AppKit menus render.
 struct PanelIcon: View {
+    @Environment(\.isEnabled) private var isEnabled
     let name: KubaiLineName
     var size: CGFloat = 16
     var color: Color = .primary
@@ -49,6 +53,7 @@ struct PanelIcon: View {
     var body: some View {
         KubaiLineIcon(name, isActive: isActive, size: size,
                       strokeWidth: size <= 14 ? 1.7 : 1.9, color: color)
+            .opacity(isEnabled ? 1 : 0.4)
     }
 }
 
@@ -69,7 +74,7 @@ struct PanelLabel: View {
 }
 
 /// Indent that lines a row's detail text up with its title, past the leading icon.
-private let panelRowLabelIndent: CGFloat = 27
+let panelRowLabelIndent: CGFloat = 27
 
 /// Inspector row: an icon, a label, an optional detail line, and its control pinned trailing.
 /// Same rhythm as the sidebar's display rows and the settings popover's switch rows, so the
@@ -78,7 +83,7 @@ struct PanelRow<Trailing: View>: View {
     let icon: KubaiLineName
     let title: String
     var detail: String?
-    var detailColor: Color = .secondary
+    var detailColor: Color = Theme.supportingText
     /// Replaces the detail line with a determinate bar while a background job runs.
     var progress: Double?
     var iconColor: Color = .secondary
@@ -102,7 +107,8 @@ struct PanelRow<Trailing: View>: View {
                     .padding(.leading, panelRowLabelIndent)
             } else if let detail {
                 Text(detail)
-                    .font(.system(size: 10)).foregroundStyle(detailColor)
+                    .font(.system(size: 11)).foregroundStyle(detailColor)
+                    .lineSpacing(3)
                     .monospacedDigit().lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, panelRowLabelIndent)
@@ -133,8 +139,8 @@ struct GroupCaption: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(.secondary)
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(.primary)
             .padding(.leading, 3)
     }
 }
@@ -145,15 +151,13 @@ struct SwitchRow<Label: View>: View {
     @ViewBuilder var label: Label
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
+        Toggle(isOn: isOn) {
             label
                 .font(.system(size: 12))
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            Toggle("", isOn: isOn)
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .labelsHidden()
         }
+        .toggleStyle(.switch)
+        .controlSize(.small)
     }
 }

@@ -125,6 +125,7 @@ private func makeScratch() -> SettingsFiles {
     try #require(slot1.player?.ready == true && slot2.player?.ready == true)
 
     // Trigger economy on both slots simultaneously: must deduplicate to a single proxy file.
+    #expect(!slot1.playingProxy)
     slot1.useEconomy(true)
     slot2.useEconomy(true)
     for _ in 0..<150 where (slot1.loading || slot2.loading || slot1.progress != nil || slot2.progress != nil) {
@@ -134,11 +135,20 @@ private func makeScratch() -> SettingsFiles {
     let id1 = try #require(slot1.assignment?.proxy)
     let id2 = try #require(slot2.assignment?.proxy)
     #expect(id1 == id2)
+    #expect(slot1.playingProxy && slot2.playingProxy)
     #expect(FileManager.default.fileExists(atPath: files.copyURL(id1).path))
 
     let movFiles = try FileManager.default.contentsOfDirectory(at: files.copies, includingPropertiesForKeys: nil)
         .filter { $0.pathExtension == "mov" }
     #expect(movFiles.count == 1)
+
+    // A cached copy can be ready without being the current playback source.
+    slot1.useEconomy(false)
+    for _ in 0..<100 where slot1.loading || slot1.playingProxy {
+        try await Task.sleep(for: .milliseconds(30))
+    }
+    #expect(slot1.activeProxyID == id1)
+    #expect(!slot1.playingProxy && slot2.playingProxy)
 
     // Clearing Slot 1 must NOT delete the shared .mov while Slot 2 still uses it.
     slot1.clear()
@@ -371,6 +381,7 @@ private func makeScratch() -> SettingsFiles {
         try await Task.sleep(for: .milliseconds(30))
     }
     #expect(slot.usingOfflineProxyFallback)
+    #expect(slot.playingProxy)
     #expect(slot.player?.ready == true)
 
     slot.setEconomyPreset(.sharp)

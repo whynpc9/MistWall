@@ -83,6 +83,11 @@ import WallpaperCore
         files.copySizeBytes(activeProxyID)
     }
 
+    var playingProxy: Bool {
+        guard let id = activeProxyID, let currentURL else { return false }
+        return currentURL.standardizedFileURL == files.copyURL(id).standardizedFileURL
+    }
+
     func apply(_ policy: PlaybackPolicy) {
         self.policy = policy
         player?.configure(policy, paused: assignment?.paused ?? false)
