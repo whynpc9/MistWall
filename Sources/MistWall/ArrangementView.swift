@@ -1,3 +1,4 @@
+import KubaiIcons
 import SwiftUI
 import WallpaperCore
 
@@ -6,21 +7,17 @@ struct ArrangementView: View {
     @GestureState private var drag: DragGesture.Value?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 13) {
-            HStack(spacing: 10) {
-                Text("显示器排列").font(.system(size: 19, weight: .semibold))
-                Text("点按选择，拖到另一屏交换壁纸").foregroundStyle(.secondary).font(.callout)
-                Spacer()
-                Button {
-                    model.diagnosticsVisible.toggle()
-                } label: {
-                    Label(model.diagnosticsVisible ? "关闭诊断" : "诊断浮层",
-                          systemImage: model.diagnosticsVisible ? "waveform.badge.xmark" : "waveform")
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("显示器排列").font(.system(size: 16, weight: .semibold))
+                    Text("点按选择，拖到另一屏交换壁纸")
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
                 }
-                .help("在各显示器左上角实时显示分辨率、硬件绑定键、当前播放源、帧率与休眠状态")
+                Spacer(minLength: 10)
                 Button { model.identify() } label: {
-                    Label("识别", systemImage: "number.square")
-                }.help("在每块屏幕上短暂显示编号")
+                    PanelLabel(title: "识别", icon: .hash, size: 13)
+                }.controlSize(.small).help("在每块屏幕上短暂显示编号")
                 exchangeMenu
             }
             GeometryReader { geometry in
@@ -48,10 +45,11 @@ struct ArrangementView: View {
                     }
                     if let drag, let source {
                         let ok = target.map { model.canSwap(model.slots[source], model.slots[$0]) } == true
-                        Label(ok ? "松开交换" : "屏幕 \(source + 1)", systemImage: "arrow.left.arrow.right")
+                        PanelLabel(title: ok ? "松开交换" : "屏幕 \(source + 1)",
+                                   icon: .arrowLeftRight, size: 14, color: .white)
                             .font(.callout.bold()).foregroundStyle(.white)
                             .padding(.horizontal, 11).padding(.vertical, 7)
-                            .background(ok ? accent : .black.opacity(0.8), in: .capsule)
+                            .background(ok ? Theme.accent : .black.opacity(0.8), in: .capsule)
                             .allowsHitTesting(false)
                             .position(x: drag.location.x, y: drag.location.y - 14)
                     }
@@ -68,8 +66,9 @@ struct ArrangementView: View {
                     })
             }
             .padding(11)
-            .frame(height: 218)
-            .background(Color.primary.opacity(0.045), in: .rect(cornerRadius: 16))
+            .frame(height: 206)
+            .background(Theme.cardFill, in: .rect(cornerRadius: Theme.cardRadius))
+            .overlay(RoundedRectangle(cornerRadius: Theme.cardRadius).strokeBorder(Theme.cardStroke))
         }
     }
 
@@ -85,6 +84,7 @@ struct ArrangementView: View {
                 }
             }
         } label: { Label("交换壁纸", systemImage: "arrow.left.arrow.right") }
+        .controlSize(.small)
         .fixedSize()
         .help("与另一块屏交换视频，保留各自的缩放和暂停状态")
     }
@@ -106,8 +106,8 @@ private struct ScreenTile: View {
                     Image(decorative: poster, scale: 1).resizable().scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height).clipped()
                 } else {
-                    Image(systemName: slot.missingReason != nil ? "exclamationmark.triangle" : "display")
-                        .foregroundStyle(slot.missingReason != nil ? .orange : .secondary)
+                    PanelIcon(name: slot.missingReason != nil ? .triangleAlert : .monitor, size: 20,
+                              color: slot.missingReason != nil ? Theme.caution : .secondary)
                 }
                 if slot.monitor.isMain {
                     Capsule().fill(.white.opacity(0.95)).frame(width: geo.size.width * 0.47, height: 3)
@@ -116,14 +116,15 @@ private struct ScreenTile: View {
                 if geo.size.height >= 35 {
                     Text("\(number)").font(.system(size: 12, weight: .bold, design: .rounded))
                         .frame(width: 21, height: 21)
-                        .background(selected ? accent : .black.opacity(0.68), in: .circle)
+                        .background(selected ? Theme.accent : .black.opacity(0.68), in: .circle)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(7)
                     if slot.missingReason != nil || slot.usingOfflineProxyFallback {
-                        Image(systemName: "externaldrive.badge.exclamationmark").font(.caption2)
-                            .frame(width: 20, height: 20).background(.orange.opacity(0.88), in: .circle)
+                        PanelIcon(name: .hardDrive, size: 12, color: .black.opacity(0.78))
+                            .frame(width: 20, height: 20)
+                            .background(Theme.OnMedia.caution.opacity(0.9), in: .circle)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(7)
                     } else if slot.reason != nil {
-                        Image(systemName: "pause.fill").font(.caption)
+                        PanelIcon(name: .pause, size: 12, color: .white)
                             .frame(width: 20, height: 20).background(.black.opacity(0.68), in: .circle)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(7)
                     }
@@ -131,7 +132,7 @@ private struct ScreenTile: View {
             }
             .foregroundStyle(.white)
             .clipShape(shape)
-            .overlay(shape.strokeBorder(highlighted ? Color.mint : (selected ? accent : Color.primary.opacity(0.14)),
+            .overlay(shape.strokeBorder(highlighted ? Theme.caution : (selected ? Theme.accent : Color.primary.opacity(0.14)),
                                         lineWidth: highlighted || selected ? 3 : 1))
             .shadow(color: .black.opacity(0.11), radius: 3, y: 2)
         }

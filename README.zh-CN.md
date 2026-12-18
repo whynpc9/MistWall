@@ -47,7 +47,11 @@ python3 script/benchmark_peers.py mistwall --duration 60 --interval 10
 
 ## 致谢与开源参考
 
-岚映全部代码以 Swift 6 从零独立编写（MIT 许可证，见 [LICENSE](LICENSE)，不含任何第三方依赖或 GPL 代码）。在产品特性与工程取舍上，感谢以下同赛道 **MIT** 开源项目的探索与启发：
+岚映自身代码以 Swift 6 从零独立编写（MIT 许可证，见 [LICENSE](LICENSE)，不含 GPL 代码），并引入唯一一个同为 MIT 的第三方依赖：
+
+- [Kubai Icons](https://github.com/kubai087/kubai-icons)（以 [`KubaiIcons` Swift 包](https://github.com/kubai087/kubai-icons-swift)引入）：控制面板的图标集，1400+ 枚线性图标支持悬停与状态变化时的原生动效。岚映只使用其中由 SwiftUI 原生绘制的 line 风格，不会加载该包为分层图标准备的 JavaScriptCore 动效路径。图标与 Swift 包均为 MIT（上游 `licenses/LICENSE-ICONS`）；同仓库内用于绘制图标的 agent skill 为 source-available 许可，本项目未使用。
+
+在产品特性与工程取舍上，感谢以下同赛道 **MIT** 开源项目的探索与启发：
 
 - [Lively](https://github.com/harshabala/lively)：Bookmark 文件移动追踪、丢失素材重定位交互与浅色/深色外观双片绑定思路。
 - [Muralume](https://github.com/MisakiHCL/Muralume)：素材元数据池与分屏分配解耦、切片交叉淡入淡出与共享/独立播放队列思路。

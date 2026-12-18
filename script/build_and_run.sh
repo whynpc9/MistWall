@@ -27,6 +27,14 @@ mkdir -p "$bundle/Contents/"{MacOS,Resources}
 cp -f "$binary" "$bundle/Contents/MacOS/$name"
 cp Resources/Dusk.mp4 Resources/MistWall.icns "$bundle/Contents/Resources/"
 
+# SwiftPM puts each package's resources in its own bundle next to the binary (KubaiIcons' icon
+# data, for one). Bundle.module finds them through Bundle.main, so they have to travel along.
+find "$bundle/Contents/Resources" -maxdepth 1 -name '*.bundle' -exec rm -rf {} +
+for resource_bundle in "$bin_dir"/*.bundle; do
+  [[ -d "$resource_bundle" && "$resource_bundle" != *Tests.bundle ]] || continue
+  cp -R "$resource_bundle" "$bundle/Contents/Resources/"
+done
+
 # Extract AppIntents & Focus Filter metadata so macOS Shortcuts, Siri, and Focus Settings discover MistWall intents.
 intents_tmp="$(mktemp -d)"
 trap 'rm -rf "$intents_tmp"' EXIT

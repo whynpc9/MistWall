@@ -48,7 +48,11 @@ See the [Optimization Roadmap](docs/roadmap.md), [Five-Display Benchmarks & Reco
 
 ## Acknowledgments & Open-Source References
 
-MistWall is written completely from scratch in Swift 6 under the MIT License (see [LICENSE](LICENSE), with no third-party dependencies and no GPL code). For product ideas and engineering trade-offs, thanks to the following **MIT-licensed** open-source projects in the macOS video wallpaper space:
+MistWall's own code is written from scratch in Swift 6 under the MIT License (see [LICENSE](LICENSE)), with no GPL code. It ships a single third-party dependency, also MIT:
+
+- [Kubai Icons](https://github.com/kubai087/kubai-icons) (consumed as the [`KubaiIcons` Swift package](https://github.com/kubai087/kubai-icons-swift)): the control panel's icon set, 1,400+ line icons that animate on hover and on state changes. MistWall uses the line style only, which SwiftUI draws natively, so the package's JavaScriptCore motion path for layered icons is never loaded. The icons and the Swift package are MIT (`licenses/LICENSE-ICONS` upstream); the icon-drawing agent skill in the same repository is source-available and is not used here.
+
+For product ideas and engineering trade-offs, thanks to the following **MIT-licensed** open-source projects in the macOS video wallpaper space:
 
 - [Lively](https://github.com/harshabala/lively): Bookmark-based file move tracking, missing-asset relinking UX, and Light/Dark appearance video pair binding.
 - [Muralume](https://github.com/MisakiHCL/Muralume): Decoupled media metadata catalog vs. per-display assignments, crossfade transitions, and shared/independent playback queues.
