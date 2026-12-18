@@ -26,9 +26,15 @@ private final class DesktopWindow: NSWindow {
     private var wakingObservations = [NSKeyValueObservation]()
 
     private var hibernateTask: Task<Void, Never>?
+    private var hibernateGeneration: UInt64 = 0
+    private var scheduledHibernateReason: PauseReason?
     private var savedTime: CMTime = .zero
     private var savedLoops = 0
     private var hibernated = false
+    private var cachedPoster: CGImage?
+
+    private let initStart: ContinuousClock.Instant = .now
+    private var wakeStart: ContinuousClock.Instant?
 
     private var loaded = false
     private var stopped = false
@@ -37,7 +43,7 @@ private final class DesktopWindow: NSWindow {
     private var occludedByWindows = false
     private let log = Logger(subsystem: "local.MistWall", category: "Playback")
 
-    /// Delay before tearing down a paused player's decoder and IOSurface pool while retaining a static freeze frame.
+    /// Delay before tearing down a paused player's decoder and IOSurface pool.
     public var hibernationDelay: Duration = .seconds(6)
 
     public var onReady: (() -> Void)?
@@ -45,10 +51,14 @@ private final class DesktopWindow: NSWindow {
     public var onReason: ((PauseReason?) -> Void)?
 
     public var reason: PauseReason? { policy.reason(paused: paused, visible: visible) }
-    public var visible: Bool { window.occlusionState.contains(.visible) && !occludedByWindows }
+    public var windowIsVisible: Bool { window.occlusionState.contains(.visible) }
+    public var visible: Bool { windowIsVisible && !occludedByWindows }
     public var ready: Bool { loaded && (hibernated || layer?.isReadyForDisplay == true) }
     public var playing: Bool { queue?.timeControlStatus == .playing }
     public var isHibernated: Bool { hibernated }
+    public var hasFreezeBackdrop: Bool { backdropLayer.contents != nil }
+    public private(set) var firstFrameLatencyMs: Double?
+    public private(set) var lastWakeLatencyMs: Double?
     public var loops: Int { savedLoops + (looper?.loopCount ?? 0) }
     public var position: Double {
         if let queue {
@@ -59,13 +69,30 @@ private final class DesktopWindow: NSWindow {
     }
     public var frame: CGRect { window.frame }
 
-    public init(movie: Movie, frame: CGRect, sizing: Sizing) {
+    /// Live rendered frame rate reported by AVFoundation without adding a polling timer.
+    public var renderedFPS: Float? {
+        guard playing, let item = queue?.currentItem else { return nil }
+        for track in item.tracks where track.assetTrack?.mediaType == .video {
+            let rate = track.currentVideoFrameRate
+            if rate.isFinite && rate > 0 { return rate }
+        }
+        return nil
+    }
+
+    public var playbackErrorCount: Int {
+        queue?.currentItem?.errorLog()?.events.count ?? 0
+    }
+
+    public init(movie: Movie, frame: CGRect, sizing: Sizing, startsTransparent: Bool = false) {
         self.movie = movie
         self.sizing = sizing
         window = DesktopWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.isRestorable = false
-        window.isOpaque = true
+        window.isOpaque = !startsTransparent
+        if startsTransparent {
+            window.alphaValue = 0
+        }
         window.backgroundColor = .black
         window.hasShadow = false
         window.ignoresMouseEvents = true
@@ -156,10 +183,38 @@ private final class DesktopWindow: NSWindow {
     private func showWhenReady() {
         guard !stopped, !loaded, layer?.isReadyForDisplay == true else { return }
         loaded = true
+        let elapsed = initStart.duration(to: .now)
+        let ms = Double(elapsed.components.seconds) * 1000.0 + Double(elapsed.components.attoseconds) * 1e-15
+        firstFrameLatencyMs = ms
         window.orderFrontRegardless()
-        log.info("First frame ready")
+        log.info("First frame ready in \(ms, format: .fixed(precision: 1)) ms")
         onReady?()
         apply()
+    }
+
+    /// Smoothly fades in a newly readied wallpaper window over the outgoing player, then restores full opacity flag.
+    public func fadeIn(duration: TimeInterval, completion: (@MainActor @Sendable () -> Void)? = nil) {
+        guard duration > 0.01, !stopped else {
+            window.alphaValue = 1
+            window.isOpaque = true
+            completion?()
+            return
+        }
+        window.isOpaque = false
+        window.alphaValue = 0
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = duration
+            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            window.animator().alphaValue = 1
+        } completionHandler: { [weak self] in
+            Task { @MainActor in
+                if let self, !self.stopped {
+                    self.window.alphaValue = 1
+                    self.window.isOpaque = true
+                }
+                completion?()
+            }
+        }
     }
 
     public func update(frame: CGRect) {
@@ -201,10 +256,23 @@ private final class DesktopWindow: NSWindow {
                 queue.pause()
                 log.info("Pause: \(pauseReason.rawValue, privacy: .public)")
             }
+            // Drop any lingering freeze bitmap immediately on system sleep/lock/session switch.
+            if Self.isSystemInvisibleReason(pauseReason) || !windowIsVisible {
+                backdropLayer.contents = nil
+                cachedPoster = nil
+            }
+            // If pause reason changed while a hibernation task was already sleeping/decoding, restart it cleanly.
+            if scheduledHibernateReason != pauseReason, !hibernated {
+                hibernateTask?.cancel()
+                hibernateTask = nil
+                scheduledHibernateReason = nil
+            }
             scheduleHibernation(for: pauseReason)
         } else {
+            hibernateGeneration &+= 1
             hibernateTask?.cancel()
             hibernateTask = nil
+            scheduledHibernateReason = nil
             if hibernated {
                 wake()
             } else if let queue, queue.rate == 0 {
@@ -215,18 +283,34 @@ private final class DesktopWindow: NSWindow {
         onReason?(pauseReason)
     }
 
-    private func scheduleHibernation(for pauseReason: PauseReason) {
-        guard !hibernated, hibernateTask == nil else { return }
-        let delay: Duration = (pauseReason == .sleep || pauseReason == .locked) ? .milliseconds(500) : hibernationDelay
-        hibernateTask = Task { [weak self] in
-            do { try await Task.sleep(for: delay) } catch { return }
-            await self?.hibernate()
+    private static func isSystemInvisibleReason(_ reason: PauseReason) -> Bool {
+        switch reason {
+        case .sleep, .locked, .session: true
+        case .user, .covered, .battery, .power, .thermal: false
         }
     }
 
-    private func hibernate() async {
-        guard !stopped, !hibernated, loaded, reason != nil else {
-            hibernateTask = nil
+    private func scheduleHibernation(for pauseReason: PauseReason) {
+        guard !hibernated, hibernateTask == nil else { return }
+        hibernateGeneration &+= 1
+        let token = hibernateGeneration
+        scheduledHibernateReason = pauseReason
+        let delay: Duration = Self.isSystemInvisibleReason(pauseReason) ? .milliseconds(500) : hibernationDelay
+        hibernateTask = Task { [weak self] in
+            do { try await Task.sleep(for: delay) } catch { return }
+            await self?.hibernate(generation: token, expectedReason: pauseReason)
+        }
+    }
+
+    private func hibernate(generation: UInt64, expectedReason: PauseReason) async {
+        guard !stopped, !hibernated, loaded,
+              hibernateGeneration == generation,
+              let currentReason = reason,
+              currentReason == expectedReason else {
+            if hibernateGeneration == generation {
+                hibernateTask = nil
+                scheduledHibernateReason = nil
+            }
             return
         }
         if let queue {
@@ -235,27 +319,81 @@ private final class DesktopWindow: NSWindow {
                 savedTime = current
             }
         }
-        // Generate a single downscaled freeze frame before tearing down the decoder pipeline so
-        // there is never a black flash when the window is revealed or manually paused.
-        let targetTime = savedTime
-        let maxSize = CGSize(
-            width: min(1920, max(640, window.frame.width * window.backingScaleFactor)),
-            height: min(1080, max(360, window.frame.height * window.backingScaleFactor))
-        )
-        let freezeFrame = await Self.captureFreezeFrame(url: movie.url, at: targetTime, maximumSize: maxSize)
-        guard !stopped, !hibernated, loaded, reason != nil, !Task.isCancelled else {
-            hibernateTask = nil
+
+        var freezeFrame: CGImage?
+        if Self.isSystemInvisibleReason(currentReason) || !windowIsVisible {
+            // Display is asleep, locked, inactive, or on another full-screen Space:
+            // skip disk reads & decoder spin-up completely and retain zero bitmap RAM.
+            freezeFrame = nil
+            cachedPoster = nil
+        } else if currentReason == .covered {
+            // Covered by opaque windows: reuse cached poster thumbnail instead of spawning
+            // AVAssetImageGenerator on every window maximize/minimize cycle.
+            let isPortrait = window.frame.height > window.frame.width
+            let posterBounds = isPortrait ? CGSize(width: 540, height: 960) : CGSize(width: 960, height: 540)
+            if let cachedPoster {
+                freezeFrame = cachedPoster
+            } else if FileManager.default.isReadableFile(atPath: movie.url.path) {
+                let poster = try? await PosterCache.shared.poster(
+                    for: movie.url,
+                    maximumSize: posterBounds
+                )
+                if hibernateGeneration == generation, reason == expectedReason, windowIsVisible {
+                    cachedPoster = poster
+                    freezeFrame = poster
+                }
+            }
+        } else {
+            // Visible pause (.user, .battery, .power, .thermal): capture current timestamp once, respecting orientation.
+            let targetTime = savedTime
+            let isPortrait = window.frame.height > window.frame.width
+            let limitW: CGFloat = isPortrait ? 720 : 1280
+            let limitH: CGFloat = isPortrait ? 1280 : 720
+            let minW: CGFloat = isPortrait ? 360 : 640
+            let minH: CGFloat = isPortrait ? 640 : 360
+            let maxSize = CGSize(
+                width: min(limitW, max(minW, window.frame.width * window.backingScaleFactor)),
+                height: min(limitH, max(minH, window.frame.height * window.backingScaleFactor))
+            )
+            if FileManager.default.isReadableFile(atPath: movie.url.path),
+               let captured = await Self.captureFreezeFrame(url: movie.url, at: targetTime, maximumSize: maxSize) {
+                freezeFrame = captured
+            } else {
+                freezeFrame = cachedPoster
+            }
+        }
+
+        guard !stopped, !hibernated, loaded, !Task.isCancelled,
+              hibernateGeneration == generation,
+              let finalReason = reason else {
+            if hibernateGeneration == generation {
+                hibernateTask = nil
+                scheduledHibernateReason = nil
+            }
             return
         }
+        // Re-validate visibility/system state after suspension so entering sleep/lock mid-decode never commits a bitmap.
+        if Self.isSystemInvisibleReason(finalReason) || !windowIsVisible {
+            freezeFrame = nil
+            cachedPoster = nil
+        } else if finalReason != expectedReason {
+            // Pause category changed mid-decode (e.g. covered -> user); reschedule for the new reason.
+            hibernateTask = nil
+            scheduledHibernateReason = nil
+            scheduleHibernation(for: finalReason)
+            return
+        }
+
         if let looper { savedLoops += looper.loopCount }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        if let freezeFrame { backdropLayer.contents = freezeFrame }
+        backdropLayer.contents = freezeFrame
         teardownActivePipeline()
         CATransaction.commit()
         hibernated = true
         hibernateTask = nil
-        log.info("Hibernated paused pipeline")
+        scheduledHibernateReason = nil
+        log.info("Hibernated paused pipeline (backdrop=\(freezeFrame != nil, privacy: .public))")
     }
 
     private nonisolated static func captureFreezeFrame(url: URL, at time: CMTime, maximumSize: CGSize) async -> CGImage? {
@@ -269,6 +407,7 @@ private final class DesktopWindow: NSWindow {
 
     private func wake() {
         guard !stopped, hibernated, wakingLayer == nil else { return }
+        wakeStart = .now
         let (newQueue, newLooper, newLayer) = makePipeline(bounds: rootLayer.bounds)
         newLayer.isHidden = true
         rootLayer.addSublayer(newLayer)
@@ -296,6 +435,11 @@ private final class DesktopWindow: NSWindow {
     private func finishWake() {
         guard !stopped, let candidate = wakingLayer, candidate.isReadyForDisplay else { return }
         guard let newQueue = wakingQueue, let newLooper = wakingLooper else { return }
+        if let wakeStart {
+            let elapsed = wakeStart.duration(to: .now)
+            lastWakeLatencyMs = Double(elapsed.components.seconds) * 1000.0 + Double(elapsed.components.attoseconds) * 1e-15
+        }
+        wakeStart = nil
         wakingObservations.removeAll()
         wakingQueue = nil
         wakingLooper = nil
@@ -335,6 +479,7 @@ private final class DesktopWindow: NSWindow {
     }
 
     private func cancelWake() {
+        wakeStart = nil
         wakingObservations.removeAll()
         wakingQueue?.pause()
         wakingLayer?.player = nil
@@ -354,6 +499,7 @@ private final class DesktopWindow: NSWindow {
         cancelWake()
         teardownActivePipeline()
         backdropLayer.contents = nil
+        cachedPoster = nil
         window.delegate = nil
         window.orderOut(nil)
         window.close()

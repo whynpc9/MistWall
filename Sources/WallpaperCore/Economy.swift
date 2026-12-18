@@ -8,27 +8,57 @@ struct RenderPlan {
     let targetBitRate: Int
     let transform: CGAffineTransform
 
-    init(bounds: CGRect, transform: CGAffineTransform, fps: Float) {
-        let scale = min(1, 1920 / max(bounds.width, bounds.height), 1080 / min(bounds.width, bounds.height))
+    init(bounds: CGRect, transform: CGAffineTransform, fps: Float, preset: EconomyPreset = .balanced) {
+        let scale = min(
+            1,
+            preset.maxLongEdge / max(bounds.width, bounds.height),
+            preset.maxShortEdge / min(bounds.width, bounds.height)
+        )
         func even(_ n: CGFloat) -> CGFloat { max(2, floor(n * scale / 2) * 2) }
         size = CGSize(width: even(bounds.width), height: even(bounds.height))
         self.transform = transform
             .concatenating(CGAffineTransform(translationX: -bounds.minX, y: -bounds.minY))
             .concatenating(CGAffineTransform(scaleX: size.width / bounds.width, y: size.height / bounds.height))
+
         // Prefer integer decimation for common inputs to avoid a 3:2 cadence on 60 Hz footage.
         let target: Float
-        switch fps {
-        case 29.9...30.1: target = fps / 2
-        case 59.8...60.1: target = fps / 3
-        case 49.9...50.1: target = fps / 3
-        case 0.1...24: target = fps
-        default: target = 24
+        switch preset {
+        case .saver:
+            switch fps {
+            case 59.8...60.1: target = fps / 4
+            case 49.9...50.1: target = fps / 4
+            case 29.9...30.1: target = fps / 2
+            case 23.8...25.1: target = fps / 2
+            case 0.1...15.0: target = fps
+            default: target = 15
+            }
+        case .balanced:
+            switch fps {
+            case 29.9...30.1: target = fps / 2
+            case 59.8...60.1: target = fps / 3
+            case 49.9...50.1: target = fps / 3
+            case 0.1...24: target = fps
+            default: target = 24
+            }
+        case .sharp:
+            switch fps {
+            case 59.8...60.1: target = fps / 2
+            case 49.9...50.1: target = fps / 2
+            case 0.1...30.1: target = fps
+            default: target = 30
+            }
         }
         targetFPS = Double(target)
         frameDuration = CMTime(seconds: 1 / targetFPS, preferredTimescale: 60000)
+
         // Target ~3.5 Mbps for 1080p20 HEVC, scaling with pixel rate while staying well below source bitrates.
         let ratio = (Double(size.width * size.height) * targetFPS) / (1920.0 * 1080.0 * 20.0)
-        targetBitRate = min(4_500_000, max(400_000, Int(round(3_500_000 * ratio))))
+        let cap: Int = switch preset {
+        case .saver: 2_600_000
+        case .balanced: 4_500_000
+        case .sharp: 7_500_000
+        }
+        targetBitRate = min(cap, max(400_000, Int(round(3_500_000 * ratio))))
     }
 }
 
@@ -90,28 +120,50 @@ private final class ExportBridge: @unchecked Sendable {
 }
 
 extension Movie {
-    /// Exports a low-DPB, no-B-frame HEVC economy copy using hardware encoding.
+    /// Exports a low-DPB, no-B-frame HEVC economy copy using hardware encoding and explicit Rec.709 SDR tone mapping.
     /// No processing runs in the steady-state playback loop.
-    public func exportEconomy(to url: URL, progress: @escaping @MainActor (Double) -> Void) async throws {
+    public func exportEconomy(
+        to url: URL,
+        preset: EconomyPreset = .balanced,
+        progress: @escaping @MainActor (Double) -> Void
+    ) async throws {
         guard let track = try await video.loadTracks(withMediaType: .video).first else {
             throw MovieError.exportUnavailable
         }
         let duration = try await video.load(.duration)
-        let plan = RenderPlan(bounds: bounds, transform: transform, fps: info.fps)
+        let plan = RenderPlan(bounds: bounds, transform: transform, fps: info.fps, preset: preset)
         var layer = AVVideoCompositionLayerInstruction.Configuration(assetTrack: track)
         layer.setTransform(plan.transform, at: .zero)
         let instruction = AVVideoCompositionInstruction(configuration: .init(
             layerInstructions: [AVVideoCompositionLayerInstruction(configuration: layer)],
             timeRange: CMTimeRange(start: .zero, duration: duration)
         ))
-        let composition = AVVideoComposition(configuration: .init(
+        var compConfig = AVVideoComposition.Configuration(
             frameDuration: plan.frameDuration, instructions: [instruction], renderSize: plan.size
-        ))
+        )
+        if info.isHDR {
+            compConfig.colorPrimaries = AVVideoColorPrimaries_ITU_R_709_2
+            compConfig.colorTransferFunction = AVVideoTransferFunction_ITU_R_709_2
+            compConfig.colorYCbCrMatrix = AVVideoYCbCrMatrix_ITU_R_709_2
+        }
+        let composition = AVVideoComposition(configuration: compConfig)
+
+        let sdrColorProperties: [String: Any] = [
+            AVVideoColorPrimariesKey: AVVideoColorPrimaries_ITU_R_709_2,
+            AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
+            AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2
+        ]
 
         let reader = try AVAssetReader(asset: video)
+        var readerSettings: [String: Any] = [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+        ]
+        if info.isHDR {
+            readerSettings[AVVideoColorPropertiesKey] = sdrColorProperties
+        }
         let output = AVAssetReaderVideoCompositionOutput(
             videoTracks: [track],
-            videoSettings: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange]
+            videoSettings: readerSettings
         )
         output.videoComposition = composition
         output.alwaysCopiesSampleData = false
@@ -129,12 +181,15 @@ extension Movie {
             AVVideoMaxKeyFrameIntervalKey: max(15, Int(round(plan.targetFPS * 4))),
             AVVideoExpectedSourceFrameRateKey: plan.targetFPS
         ]
-        let writerSettings: [String: Any] = [
+        var writerSettings: [String: Any] = [
             AVVideoCodecKey: AVVideoCodecType.hevc,
             AVVideoWidthKey: Int(plan.size.width),
             AVVideoHeightKey: Int(plan.size.height),
             AVVideoCompressionPropertiesKey: compression
         ]
+        if info.isHDR {
+            writerSettings[AVVideoColorPropertiesKey] = sdrColorProperties
+        }
         let input = AVAssetWriterInput(mediaType: .video, outputSettings: writerSettings)
         input.expectsMediaDataInRealTime = false
         input.mediaTimeScale = plan.frameDuration.timescale

@@ -7,10 +7,17 @@ struct ArrangementView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 13) {
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
                 Text("显示器排列").font(.system(size: 19, weight: .semibold))
                 Text("点按选择，拖到另一屏交换壁纸").foregroundStyle(.secondary).font(.callout)
                 Spacer()
+                Button {
+                    model.diagnosticsVisible.toggle()
+                } label: {
+                    Label(model.diagnosticsVisible ? "关闭诊断" : "诊断浮层",
+                          systemImage: model.diagnosticsVisible ? "waveform.badge.xmark" : "waveform")
+                }
+                .help("在各显示器左上角实时显示分辨率、硬件绑定键、当前播放源、帧率与休眠状态")
                 Button { model.identify() } label: {
                     Label("识别", systemImage: "number.square")
                 }.help("在每块屏幕上短暂显示编号")
@@ -34,7 +41,7 @@ struct ArrangementView: View {
                                 .accessibilityLabel("\(index + 1) 号屏，\(slot.monitor.name)，\(slot.assignment?.source.label ?? "系统壁纸")")
                                 .accessibilityAddTraits(.isButton)
                                 .accessibilityAction { model.selection = slot.id }
-                                .help("\(slot.monitor.name) · \(slot.assignment?.source.label ?? "系统壁纸")")
+                                .help("\(slot.monitor.name) · \(slot.assignment?.source.label ?? "系统壁纸") · \(slot.status)")
                                 .opacity(source == index ? 0.48 : 1)
                                 .position(x: rect.midX, y: rect.midY)
                         }
@@ -99,7 +106,8 @@ private struct ScreenTile: View {
                     Image(decorative: poster, scale: 1).resizable().scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height).clipped()
                 } else {
-                    Image(systemName: "display").foregroundStyle(.secondary)
+                    Image(systemName: slot.missingReason != nil ? "exclamationmark.triangle" : "display")
+                        .foregroundStyle(slot.missingReason != nil ? .orange : .secondary)
                 }
                 if slot.monitor.isMain {
                     Capsule().fill(.white.opacity(0.95)).frame(width: geo.size.width * 0.47, height: 3)
@@ -110,7 +118,11 @@ private struct ScreenTile: View {
                         .frame(width: 21, height: 21)
                         .background(selected ? accent : .black.opacity(0.68), in: .circle)
                         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading).padding(7)
-                    if slot.reason != nil {
+                    if slot.missingReason != nil || slot.usingOfflineProxyFallback {
+                        Image(systemName: "externaldrive.badge.exclamationmark").font(.caption2)
+                            .frame(width: 20, height: 20).background(.orange.opacity(0.88), in: .circle)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(7)
+                    } else if slot.reason != nil {
                         Image(systemName: "pause.fill").font(.caption)
                             .frame(width: 20, height: 20).background(.black.opacity(0.68), in: .circle)
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(7)

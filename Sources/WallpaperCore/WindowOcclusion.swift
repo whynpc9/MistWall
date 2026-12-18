@@ -13,11 +13,14 @@ public enum WindowOcclusion {
         public let frame: CGRect
         /// Usable display area in AppKit coordinates (typically `NSScreen.visibleFrame`).
         public let visibleFrame: CGRect
+        /// True when `NSWindow.occlusionState` already proved the desktop window is completely hidden (e.g. native full-screen Space).
+        public let alreadyHiddenByWindowServer: Bool
 
-        public init(id: String, frame: CGRect, visibleFrame: CGRect) {
+        public init(id: String, frame: CGRect, visibleFrame: CGRect, alreadyHiddenByWindowServer: Bool = false) {
             self.id = id
             self.frame = frame
             self.visibleFrame = visibleFrame
+            self.alreadyHiddenByWindowServer = alreadyHiddenByWindowServer
         }
     }
 
@@ -35,12 +38,20 @@ public enum WindowOcclusion {
         }
     }
 
+    private struct SweepEvent {
+        let x: Double
+        let y0: Int
+        let y1: Int
+        let delta: Int
+    }
+
     /// Converts an AppKit screen rectangle (bottom-left origin on primary display) to CoreGraphics coordinates (top-left origin).
     public static func toCG(_ rect: CGRect, primaryHeight: CGFloat) -> CGRect {
         CGRect(x: rect.minX, y: primaryHeight - rect.maxY, width: rect.width, height: rect.height)
     }
 
-    /// Returns the exact fraction (`0.0 ... 1.0`) of `target` covered by the union of `coverRects`.
+    /// Returns the exact fraction (`0.0 ... 1.0`) of `target` covered by the union of `coverRects`
+    /// using a true `O(N log N)` X-event sweep line with a Y-interval segment tree.
     public static func coveredFraction(of target: CGRect, by coverRects: [CGRect]) -> Double {
         guard target.width > 0, target.height > 0 else { return 0 }
         let clipped = coverRects.compactMap { rect -> CGRect? in
@@ -48,31 +59,110 @@ public enum WindowOcclusion {
             return (!inter.isNull && inter.width > 0 && inter.height > 0) ? inter : nil
         }
         guard !clipped.isEmpty else { return 0 }
-        // Fast path: a single window already covers the entire target.
         let targetArea = Double(target.width * target.height)
         for rect in clipped {
             if Double(rect.width * rect.height) >= targetArea * 0.9999 { return 1 }
         }
-        let xs = Array(Set(clipped.flatMap { [$0.minX, $0.maxX] })).sorted()
-        let ys = Array(Set(clipped.flatMap { [$0.minY, $0.maxY] })).sorted()
-        guard xs.count >= 2, ys.count >= 2 else { return 0 }
+
+        var rawYs = [Double]()
+        rawYs.reserveCapacity(clipped.count * 2)
+        for rect in clipped {
+            rawYs.append(Double(rect.minY))
+            rawYs.append(Double(rect.maxY))
+        }
+        rawYs.sort()
+        var ys = [Double]()
+        ys.reserveCapacity(rawYs.count)
+        for y in rawYs {
+            if ys.last != y { ys.append(y) }
+        }
+        let m = ys.count - 1
+        guard m >= 1 else { return 0 }
+
+        func yIndex(_ value: Double) -> Int {
+            var lo = 0
+            var hi = ys.count - 1
+            while lo < hi {
+                let mid = (lo + hi) >> 1
+                if ys[mid] < value { lo = mid + 1 } else { hi = mid }
+            }
+            return lo
+        }
+
+        var events = [SweepEvent]()
+        events.reserveCapacity(clipped.count * 2)
+        for rect in clipped {
+            let y0 = yIndex(Double(rect.minY))
+            let y1 = yIndex(Double(rect.maxY))
+            guard y0 < y1 else { continue }
+            events.append(SweepEvent(x: Double(rect.minX), y0: y0, y1: y1, delta: 1))
+            events.append(SweepEvent(x: Double(rect.maxX), y0: y0, y1: y1, delta: -1))
+        }
+        guard events.count >= 2 else { return 0 }
+        events.sort { $0.x < $1.x }
+
+        var counts = [Int](repeating: 0, count: 4 * m)
+        var lengths = [Double](repeating: 0, count: 4 * m)
+
+        func update(_ node: Int, _ left: Int, _ right: Int, _ ql: Int, _ qr: Int, _ delta: Int) {
+            if ql <= left && right <= qr {
+                counts[node] += delta
+            } else {
+                let mid = (left + right) >> 1
+                let lc = node << 1
+                let rc = lc | 1
+                if ql < mid { update(lc, left, mid, ql, qr, delta) }
+                if qr > mid { update(rc, mid, right, ql, qr, delta) }
+            }
+            if counts[node] > 0 {
+                lengths[node] = ys[right] - ys[left]
+            } else if right - left == 1 {
+                lengths[node] = 0
+            } else {
+                lengths[node] = lengths[node << 1] + lengths[(node << 1) | 1]
+            }
+        }
+
         var covered = 0.0
-        for i in 0..<(xs.count - 1) {
-            let x0 = xs[i], x1 = xs[i + 1]
-            let midX = (x0 + x1) * 0.5
-            let dx = Double(x1 - x0)
-            // Pre-filter rectangles spanning this X strip.
-            let active = clipped.filter { $0.minX <= midX && midX < $0.maxX }
-            guard !active.isEmpty else { continue }
-            for j in 0..<(ys.count - 1) {
-                let y0 = ys[j], y1 = ys[j + 1]
-                let midY = (y0 + y1) * 0.5
-                if active.contains(where: { $0.minY <= midY && midY < $0.maxY }) {
-                    covered += dx * Double(y1 - y0)
-                }
+        var prevX = events[0].x
+        var i = 0
+        while i < events.count {
+            let curX = events[i].x
+            let dx = curX - prevX
+            if dx > 0 {
+                covered += dx * lengths[1]
+                prevX = curX
+            }
+            while i < events.count && events[i].x == curX {
+                let e = events[i]
+                update(1, 0, m, e.y0, e.y1, e.delta)
+                i += 1
             }
         }
         return min(1, covered / targetArea)
+    }
+
+    /// Computes a lightweight FNV-1a geometry fingerprint over relevant windows to drive adaptive polling backoff.
+    public static func geometrySignature(windows: [WindowRect], ignoringPID: Int32) -> UInt64 {
+        let menuBarLevel = Int(CGWindowLevelForKey(.mainMenuWindow))
+        var hash: UInt64 = 14695981039346656037
+        func mix(_ value: Int64) {
+            let bits = UInt64(bitPattern: value)
+            hash ^= bits
+            hash &*= 1099511628211
+        }
+        for win in windows where win.ownerPID != ignoringPID {
+            let isMenu = win.layer == menuBarLevel && win.bounds.height <= 64
+            let isNormal = win.layer >= 0 && win.layer < 20 && win.alpha >= 0.99
+            guard isMenu || isNormal else { continue }
+            mix(Int64(win.ownerPID))
+            mix(Int64(win.layer))
+            mix(Int64(win.bounds.origin.x.rounded()))
+            mix(Int64(win.bounds.origin.y.rounded()))
+            mix(Int64(win.bounds.size.width.rounded()))
+            mix(Int64(win.bounds.size.height.rounded()))
+        }
+        return hash
     }
 
     /// Evaluates which displays are occluded by opaque standard-layer windows (excluding `ignoringPID`).
@@ -93,10 +183,14 @@ public enum WindowOcclusion {
                   win.bounds.width > 1, win.bounds.height > 1 else { return nil }
             return win.bounds
         }
-        guard !occluders.isEmpty else { return [] }
 
         var occluded = Set<String>()
         for display in displays {
+            if display.alreadyHiddenByWindowServer {
+                occluded.insert(display.id)
+                continue
+            }
+            guard !occluders.isEmpty else { continue }
             var usable = toCG(display.visibleFrame.isEmpty ? display.frame : display.visibleFrame,
                               primaryHeight: primaryHeight)
             guard usable.width > 0, usable.height > 0 else { continue }
@@ -129,5 +223,18 @@ public enum WindowOcclusion {
                   let pid = info[kCGWindowOwnerPID as String] as? Int32 else { return nil }
             return WindowRect(bounds: bounds, layer: layer, alpha: alpha, ownerPID: pid)
         }
+    }
+
+    /// Seconds elapsed since any keyboard, mouse, or scroll input across the active GUI session.
+    public static func userIdleSeconds() -> TimeInterval {
+        let events: [CGEventType] = [.mouseMoved, .leftMouseDown, .rightMouseDown, .keyDown, .scrollWheel]
+        var minimum = TimeInterval.greatestFiniteMagnitude
+        for type in events {
+            let seconds = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: type)
+            if seconds.isFinite && seconds >= 0 && seconds < minimum {
+                minimum = seconds
+            }
+        }
+        return minimum.isFinite ? minimum : 0
     }
 }

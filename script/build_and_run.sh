@@ -20,10 +20,65 @@ fi
 config=release
 if [[ "$mode" == --debug ]]; then config=debug; fi
 xcrun swift build -c "$config" --product "$name"
-binary="$(xcrun swift build -c "$config" --show-bin-path)/$name"
+bin_dir="$(xcrun swift build -c "$config" --show-bin-path)"
+binary="$bin_dir/$name"
+rm -rf "$bundle/Contents/Resources/Metadata.appintents"
 mkdir -p "$bundle/Contents/"{MacOS,Resources}
 cp -f "$binary" "$bundle/Contents/MacOS/$name"
 cp Resources/Dusk.mp4 Resources/MistWall.icns "$bundle/Contents/Resources/"
+
+# Extract AppIntents & Focus Filter metadata so macOS Shortcuts, Siri, and Focus Settings discover MistWall intents.
+intents_tmp="$(mktemp -d)"
+trap 'rm -rf "$intents_tmp"' EXIT
+cat > "$intents_tmp/protocols.json" <<'JSON'
+["AppIntent","AppEntity","TransientEntity","AppEnum","AppShortcutsProvider","AppIntentsPackage","DynamicOptionsProvider","SetFocusFilterIntent","FocusFilterIntent","PersistedProperty","TypeDisplayRepresentable","_AssistantIntentsProvider"]
+JSON
+python3 - "$PWD/Sources/MistWall" "$intents_tmp" <<'PY'
+import glob, json, os, sys
+src_dir, out_dir = sys.argv[1], sys.argv[2]
+files = sorted(glob.glob(os.path.join(src_dir, "*.swift")))
+ofm = {"": {}}
+consts = []
+for f in files:
+    cv = os.path.join(out_dir, os.path.basename(f) + ".swiftconstvalues")
+    ofm[f] = {"const-values": cv}
+    consts.append(cv)
+with open(os.path.join(out_dir, "ofm.json"), "w") as fp: json.dump(ofm, fp)
+with open(os.path.join(out_dir, "sources.txt"), "w") as fp: fp.write("\n".join(files) + "\n")
+with open(os.path.join(out_dir, "consts.txt"), "w") as fp: fp.write("\n".join(consts) + "\n")
+PY
+sdk_root="$(xcrun --show-sdk-path)"
+toolchain_dir="$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain"
+xcode_build_ver="$(xcodebuild -version | awk '/Build version/{print $3}')"
+swift_sources=()
+while IFS= read -r src_file; do
+  swift_sources+=("$src_file")
+done < "$intents_tmp/sources.txt"
+xcrun swiftc -typecheck "${swift_sources[@]}" \
+  -module-name "$name" \
+  -sdk "$sdk_root" \
+  -target arm64-apple-macos26.0 \
+  -swift-version 6 \
+  -I "$bin_dir/Modules" \
+  -emit-const-values \
+  -output-file-map "$intents_tmp/ofm.json" \
+  -Xfrontend -const-gather-protocols-file -Xfrontend "$intents_tmp/protocols.json"
+xcrun appintentsmetadataprocessor \
+  --output "$bundle/Contents/Resources" \
+  --toolchain-dir "$toolchain_dir" \
+  --module-name "$name" \
+  --sdk-root "$sdk_root" \
+  --xcode-version "$xcode_build_ver" \
+  --platform-family macOS \
+  --deployment-target 26.0 \
+  --target-triple arm64-apple-macos26.0 \
+  --binary-file "$binary" \
+  --bundle-identifier local.MistWall \
+  --source-file-list "$intents_tmp/sources.txt" \
+  --swift-const-vals-list "$intents_tmp/consts.txt" \
+  --compile-time-extraction \
+  --deployment-aware-processing \
+  --no-app-shortcuts-localization
 cat > "$bundle/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -34,8 +89,8 @@ cat > "$bundle/Contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>MistWall</string>
   <key>CFBundleIconFile</key><string>MistWall.icns</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleVersion</key><string>2</string>
-  <key>CFBundleShortVersionString</key><string>0.2.0</string>
+  <key>CFBundleVersion</key><string>3</string>
+  <key>CFBundleShortVersionString</key><string>0.3.0</string>
   <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>NSPrincipalClass</key><string>NSApplication</string>

@@ -1,4 +1,5 @@
 import AppKit
+import WallpaperCore
 
 /// AppKit uses a lower-left origin. SwiftUI's local y-axis points downwards.
 struct ScreenLayout {
@@ -23,11 +24,14 @@ struct ScreenLayout {
 }
 
 @MainActor final class ScreenIdentifiers {
-    private var panels: [NSPanel] = []
+    private var identifyPanels: [NSPanel] = []
     private var dismissal: Task<Void, Never>?
 
+    private var diagnosticPanels: [(panel: NSPanel, label: NSTextField)] = []
+    private var diagnosticRefresh: Task<Void, Never>?
+
     func show(_ monitors: [Monitor]) {
-        hide()
+        hideIdentify()
         for (index, monitor) in monitors.enumerated() {
             let rect = CGRect(x: monitor.frame.midX - 92, y: monitor.frame.midY - 65, width: 184, height: 130)
             let panel = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
@@ -60,18 +64,128 @@ struct ScreenLayout {
             panel.contentView = background
             panel.setFrame(rect, display: true)
             panel.orderFrontRegardless()
-            panels.append(panel)
+            identifyPanels.append(panel)
         }
         dismissal = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(2.5)) } catch { return }
-            self?.hide()
+            self?.hideIdentify()
         }
     }
 
     func hide() {
+        hideIdentify()
+    }
+
+    func hideIdentify() {
         dismissal?.cancel()
         dismissal = nil
-        panels.forEach { $0.close() }
-        panels.removeAll()
+        identifyPanels.forEach { $0.close() }
+        identifyPanels.removeAll()
+    }
+
+    func showDiagnostics(for slots: [DisplaySlot]) {
+        hideDiagnostics()
+        let cardWidth: CGFloat = 336
+        let cardHeight: CGFloat = 128
+        for (index, slot) in slots.enumerated() {
+            let visible = slot.monitor.visibleFrame
+            let rect = CGRect(
+                x: visible.minX + 20,
+                y: visible.maxY - cardHeight - 20,
+                width: cardWidth,
+                height: cardHeight
+            )
+            let panel = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
+                                backing: .buffered, defer: false)
+            panel.identifier = NSUserInterfaceItemIdentifier("MistWallDiagnostics-\(index + 1)")
+            panel.title = "诊断 \(index + 1)"
+            panel.isReleasedWhenClosed = false
+            panel.isOpaque = false
+            panel.backgroundColor = .clear
+            panel.level = .floating
+            panel.ignoresMouseEvents = true
+            panel.hidesOnDeactivate = false
+            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+
+            let background = NSView(frame: CGRect(origin: .zero, size: rect.size))
+            background.wantsLayer = true
+            background.layer?.backgroundColor = NSColor.black.withAlphaComponent(0.82).cgColor
+            background.layer?.cornerRadius = 14
+            background.layer?.borderWidth = 1
+            background.layer?.borderColor = NSColor.white.withAlphaComponent(0.16).cgColor
+
+            let text = NSTextField(wrappingLabelWithString: Self.diagnosticSummary(index: index + 1, slot: slot))
+            text.font = .monospacedSystemFont(ofSize: 11.5, weight: .medium)
+            text.textColor = .white
+            text.frame = CGRect(x: 14, y: 12, width: cardWidth - 28, height: cardHeight - 24)
+            background.addSubview(text)
+
+            panel.contentView = background
+            panel.setFrame(rect, display: true)
+            panel.orderFrontRegardless()
+            diagnosticPanels.append((panel, text))
+        }
+
+        diagnosticRefresh = Task { [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(1.0)) } catch { return }
+                guard let self, self.diagnosticPanels.count == slots.count else { return }
+                for (index, slot) in slots.enumerated() {
+                    self.diagnosticPanels[index].label.stringValue = Self.diagnosticSummary(index: index + 1, slot: slot)
+                }
+            }
+        }
+    }
+
+    func hideDiagnostics() {
+        diagnosticRefresh?.cancel()
+        diagnosticRefresh = nil
+        diagnosticPanels.forEach { $0.panel.close() }
+        diagnosticPanels.removeAll()
+    }
+
+    func hideAll() {
+        hideIdentify()
+        hideDiagnostics()
+    }
+
+    static func diagnosticSummary(index: Int, slot: DisplaySlot) -> String {
+        let mon = slot.monitor
+        let header = "#\(index) \(mon.name)\(mon.isMain ? " [主屏]" : "")"
+        let res = "像素 \(Int(mon.pixels.width))×\(Int(mon.pixels.height)) · 逻辑 \(Int(mon.frame.width))×\(Int(mon.frame.height)) · \(mon.hardwareID ?? mon.id.prefix(12).description)"
+
+        guard let assignment = slot.assignment else {
+            return "\(header)\n\(res)\n状态：系统静态壁纸（未分配视频）"
+        }
+
+        let modeLabel: String
+        if slot.usingOfflineProxyFallback {
+            modeLabel = "原片离线 · 暂播副本(\(assignment.preset.rawValue))"
+        } else if assignment.useProxy {
+            modeLabel = "节能副本(\(assignment.preset.rawValue))"
+        } else {
+            modeLabel = "原片"
+        }
+
+        let isDarkVariant = assignment.usesDarkVariant(darkAppearance: slot.darkAppearance)
+        let activeLabel = (slot.activeSource ?? assignment.source).label + (isDarkVariant ? " 🌙" : "")
+        let specLine: String
+        if let info = slot.info {
+            let liveFPS = slot.player?.renderedFPS.map { String(format: " · 实测 %.1f fps", $0) } ?? ""
+            let hw = info.supportsHardware ? "硬解" : "软解"
+            specLine = "\(activeLabel) [\(modeLabel)]\n\(Int(info.size.width))×\(Int(info.size.height)) · \(info.codecName) · \(String(format: "%.0f", info.fps))fps\(liveFPS) · \(hw)"
+        } else {
+            specLine = "\(activeLabel) [\(modeLabel)]\n规格不可用"
+        }
+
+        var latency = ""
+        if let first = slot.player?.firstFrameLatencyMs {
+            latency += String(format: " · 首帧 %.0fms", first)
+        }
+        if let wake = slot.player?.lastWakeLatencyMs {
+            latency += String(format: " · 唤醒 %.0fms", wake)
+        }
+        let stateLine = "状态：\(slot.status)\(latency)"
+        return "\(header)\n\(res)\n\(specLine)\n\(stateLine)"
     }
 }
