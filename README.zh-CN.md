@@ -4,6 +4,8 @@
 
 为 Apple Silicon（实测 M4 Max）制作的可测、可控低开销本地视频壁纸应用。Swift 6、AppKit、SwiftUI、AVFoundation、AppIntents，部署目标为 macOS 26，原生 arm64，MIT 许可证。运行时不依赖 FFmpeg，无联网目录、账号或常驻特权辅助进程。
 
+界面默认跟随 macOS 的语言偏好。点击侧栏底部的齿轮，在**设置 → 语言**中选择**跟随系统**、**简体中文**或 **English**。切换即时生效，重启后保留选择。快捷指令、专注模式和系统控件使用 macOS 指定的语言。
+
 ![单屏模式](docs/panel.png)
 
 ## 核心特性

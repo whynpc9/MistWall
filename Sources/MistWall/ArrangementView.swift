@@ -8,23 +8,23 @@ struct ArrangementView: View {
 
     private var swapHint: String {
         if model.slots.contains(where: { $0.assignment == nil }) {
-            return "点按选择，拖动交换壁纸。移到空屏时默认填满并播放。"
+            return localized("Click to select. Drag to swap. Empty displays fill and play the video.")
         }
-        return "点按选择，拖动交换壁纸。各屏保留画面比例和暂停状态。"
+        return localized("Click to select. Drag to swap. Each display keeps its scaling and pause state.")
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("显示器排列").font(.system(size: 16, weight: .semibold))
+                    Text(localized("Display Arrangement")).font(.system(size: 16, weight: .semibold))
                     Text(swapHint)
                         .font(.system(size: 11)).foregroundStyle(Theme.supportingText)
                 }
                 Spacer(minLength: 10)
                 Button { model.identify() } label: {
-                    Label("识别", systemImage: "number")
-                }.controlSize(.small).help("在每块屏幕上短暂显示编号")
+                    Label(localized("Identify"), systemImage: "number")
+                }.controlSize(.small).help(localized("Briefly show a number on each display"))
                 exchangeMenu
             }
             .tint(.primary)
@@ -43,12 +43,12 @@ struct ArrangementView: View {
                                 .contentShape(.rect)
                                 .onTapGesture { model.selection = slot.id }
                                 .accessibilityElement(children: .ignore)
-                                .accessibilityLabel("\(index + 1) 号屏，\(slot.monitor.isMain ? "主屏，" : "")\(slot.monitor.name)，\(slot.activeSource?.label ?? "系统壁纸")")
+                                .accessibilityLabel(displayLabel(slot, number: index + 1))
                                 .accessibilityValue(slot.status)
                                 .accessibilityAddTraits(slot.id == model.selected?.id ? .isSelected : [])
                                 .accessibilityAddTraits(.isButton)
                                 .accessibilityAction { model.selection = slot.id }
-                                .help("\(slot.monitor.name) · \(slot.activeSource?.label ?? "系统壁纸") · \(slot.status)")
+                                .help("\(slot.monitor.name) · \(slot.activeSource?.label ?? localized("System Wallpaper")) · \(slot.status)")
                                 .opacity(source == index ? 0.48 : 1)
                                 .position(x: rect.midX, y: rect.midY)
                         }
@@ -56,7 +56,7 @@ struct ArrangementView: View {
                     if let drag, let source {
                         let ok = target.map { model.canSwap(model.slots[source], model.slots[$0]) } == true
                         let foreground = ok ? Theme.onAccent : Color.white
-                        PanelLabel(title: ok ? "松开交换" : "屏幕 \(source + 1)",
+                        PanelLabel(title: ok ? localized("Release to swap") : localized("Screen \(source + 1)"),
                                    icon: .arrowLeftRight, size: 14, color: foreground)
                             .font(.callout.bold()).foregroundStyle(foreground)
                             .padding(.horizontal, 11).padding(.vertical, 7)
@@ -83,6 +83,14 @@ struct ArrangementView: View {
         }
     }
 
+    private func displayLabel(_ slot: DisplaySlot, number: Int) -> String {
+        let name = slot.monitor.name
+        let source = slot.activeSource?.label ?? localized("System Wallpaper")
+        return slot.monitor.isMain
+            ? localized("Display \(number), Main, \(name), \(source)")
+            : localized("Display \(number), \(name), \(source)")
+    }
+
     private var exchangeMenu: some View {
         Menu {
             if let source = model.selected {
@@ -90,14 +98,14 @@ struct ArrangementView: View {
                     Button {
                         model.swap(source, target)
                     } label: {
-                        Text("\(model.number(of: target)) · \(target.monitor.name)　\(target.activeSource?.label ?? "系统壁纸")")
+                        Text("\(model.number(of: target)) · \(target.monitor.name)　\(target.activeSource?.label ?? localized("System Wallpaper"))")
                     }.disabled(!model.canSwap(source, target))
                 }
             }
-        } label: { Label("交换壁纸", systemImage: "arrow.left.arrow.right") }
+        } label: { Label(localized("Swap Wallpapers"), systemImage: "arrow.left.arrow.right") }
         .controlSize(.small)
         .fixedSize()
-        .help("只交换视频，各屏保留画面比例和暂停状态。空屏默认填满并播放。")
+        .help(localized("Swap videos while keeping scaling and pause settings. Empty displays fill and play the video."))
     }
 }
 
@@ -127,8 +135,8 @@ private struct ScreenTile: View {
                         .padding(.top, selected || highlighted ? 3 : 1)
                 }
                 if hovering, slot.assignment != nil, slot.canTransfer,
-                   geo.size.height >= 72, geo.size.width >= 86 {
-                    Label("拖动交换", systemImage: "arrow.left.arrow.right")
+                   geo.size.height >= 72, geo.size.width >= 110 {
+                    Label(localized("Drag to swap"), systemImage: "arrow.left.arrow.right")
                         .font(.system(size: 10, weight: .medium))
                         .padding(.horizontal, 7).padding(.vertical, 4)
                         .background(.black.opacity(0.68), in: .capsule)
@@ -155,7 +163,7 @@ private struct ScreenTile: View {
 
     private func caption(in size: CGSize) -> some View {
         let showMain = slot.monitor.isMain && size.width >= 98
-        let showTitle = size.height >= 72 && size.width >= (showMain ? 196 : 158)
+        let showTitle = size.height >= 72 && size.width >= (showMain ? 224 : 182)
             && slot.info != nil && slot.missingReason == nil && !slot.loading
         return HStack(spacing: 6) {
             Text("\(number)").font(.system(size: 12, weight: .bold, design: .rounded))
@@ -163,7 +171,7 @@ private struct ScreenTile: View {
                 .foregroundStyle(selected ? Theme.onAccent : .white)
                 .background(selected ? Theme.accent : .black.opacity(0.68), in: .circle)
             if showMain {
-                Text("主屏").font(.system(size: 10, weight: .semibold))
+                Text(localized("Main")).font(.system(size: 10, weight: .semibold))
                     .padding(.horizontal, 6).frame(height: 19)
                     .background(.black.opacity(0.62), in: .capsule)
                     .fixedSize()
@@ -181,11 +189,11 @@ private struct ScreenTile: View {
                         .frame(width: 20, height: 20)
                         .background(Theme.OnMedia.caution.opacity(0.9), in: .circle)
                 }
-            } else if slot.info != nil, !slot.loading, size.width >= (showMain ? 140 : 102) {
+            } else if slot.info != nil, !slot.loading, size.width >= (showMain ? 166 : 120) {
                 HStack(spacing: 4) {
                     Circle().fill(slot.reason == nil ? Theme.OnMedia.accent : .white.opacity(0.8))
                         .frame(width: 6, height: 6)
-                    Text(slot.reason == nil ? "播放中" : "已暂停")
+                    Text(slot.reason == nil ? localized("Playing") : localized("Paused"))
                         .font(.system(size: 10, weight: .medium))
                 }
                 .padding(.horizontal, 7).frame(height: 21)

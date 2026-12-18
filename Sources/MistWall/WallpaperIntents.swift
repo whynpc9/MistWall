@@ -7,20 +7,20 @@ enum WallpaperPlaybackCommand: String, AppEnum {
     case resume
     case toggle
 
-    static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "播放动作")
+    static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Playback Action")
     static let caseDisplayRepresentations: [WallpaperPlaybackCommand: DisplayRepresentation] = [
-        .pause: "暂停全部",
-        .resume: "继续播放",
-        .toggle: "切换暂停/继续"
+        .pause: "Pause All",
+        .resume: "Resume",
+        .toggle: "Toggle Pause and Resume"
     ]
 }
 
 struct ControlWallpaperPlaybackIntent: AppIntent {
-    static let title: LocalizedStringResource = "暂停或继续动态壁纸"
-    static let description = IntentDescription("控制岚映在所有显示器上的动态壁纸播放状态。")
+    static let title: LocalizedStringResource = "Pause or Resume Live Wallpapers"
+    static let description = IntentDescription("Control MistWall playback on all displays.")
     static let openAppWhenRun = false
 
-    @Parameter(title: "动作", default: .toggle)
+    @Parameter(title: "Action", default: .toggle)
     var command: WallpaperPlaybackCommand
 
     init() {}
@@ -29,7 +29,7 @@ struct ControlWallpaperPlaybackIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         guard let controller = WallController.shared else {
-            return .result(dialog: "岚映当前未在后台运行。")
+            return .result(dialog: "MistWall isn’t running in the background.")
         }
         let nextPaused: Bool = switch command {
         case .pause: true
@@ -37,16 +37,16 @@ struct ControlWallpaperPlaybackIntent: AppIntent {
         case .toggle: !controller.isEffectivelyAllPaused
         }
         controller.setAllPaused(nextPaused)
-        return .result(dialog: nextPaused ? "已暂停所有动态壁纸。" : "已恢复播放动态壁纸。")
+        return .result(dialog: nextPaused ? "Paused all live wallpapers." : "Resumed live wallpapers.")
     }
 }
 
 struct NextWallpaperIntent: AppIntent {
-    static let title: LocalizedStringResource = "切换下一张动态壁纸"
-    static let description = IntentDescription("推进岚映的收藏或本地文件夹轮播列表到下一支视频。")
+    static let title: LocalizedStringResource = "Next Live Wallpaper"
+    static let description = IntentDescription("Advance to the next video in Favorites or a local folder.")
     static let openAppWhenRun = false
 
-    @Parameter(title: "显示器编号（留空为全部轮播屏幕）")
+    @Parameter(title: "Display number (leave blank for all rotating displays)")
     var displayNumber: Int?
 
     init() {}
@@ -55,27 +55,27 @@ struct NextWallpaperIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         guard let controller = WallController.shared else {
-            return .result(dialog: "岚映当前未在后台运行。")
+            return .result(dialog: "MistWall isn’t running in the background.")
         }
         if let displayNumber {
             let idx = displayNumber - 1
             guard controller.slots.indices.contains(idx) else {
-                return .result(dialog: "找不到编号为 \(displayNumber) 的显示器。")
+                return .result(dialog: "Display \(displayNumber) was not found.")
             }
             let switched = controller.advanceWallpaper(for: controller.slots[idx])
-            return .result(dialog: switched ? "已切换 \(displayNumber) 号显示器的壁纸。" : "该显示器没有可切换的轮播或收藏列表。")
+            return .result(dialog: switched ? "Changed the wallpaper on display \(displayNumber)." : "This display has no rotation or favorites to advance.")
         }
         let switched = controller.advanceWallpaper(for: nil)
-        return .result(dialog: switched ? "已切换到下一张动态壁纸。" : "当前没有包含至少两支视频的轮播或收藏列表。")
+        return .result(dialog: switched ? "Switched to the next live wallpaper." : "No rotation or favorites list has at least two videos.")
     }
 }
 
 struct SetEconomyWallpaperIntent: AppIntent {
-    static let title: LocalizedStringResource = "切换动态壁纸节能副本"
-    static let description = IntentDescription("在低开销本地 HEVC 节能副本与原片画质之间批量切换。")
+    static let title: LocalizedStringResource = "Switch Economy Copies"
+    static let description = IntentDescription("Switch between local HEVC economy copies and original videos across displays.")
     static let openAppWhenRun = false
 
-    @Parameter(title: "启用节能副本", default: true)
+    @Parameter(title: "Use Economy Copy", default: true)
     var enabled: Bool
 
     init() {}
@@ -84,29 +84,31 @@ struct SetEconomyWallpaperIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         guard let controller = WallController.shared else {
-            return .result(dialog: "岚映当前未在后台运行。")
+            return .result(dialog: "MistWall isn’t running in the background.")
         }
         if enabled {
             let candidates = controller.economyCandidates().count
             controller.enableEconomyForAll()
-            return .result(dialog: candidates > 0 ? "已为 \(candidates) 块显示器启用节能副本。" : "当前没有需要切换节能副本的显示器。")
+            if candidates == 1 { return .result(dialog: "Enabled an economy copy on one display.") }
+            return .result(dialog: candidates > 0 ? "Enabled economy copies on \(candidates) displays." : "No displays need economy copies.")
         } else {
             let count = controller.switchable(toEconomy: false).count
             controller.switchCachedMovies(toEconomy: false)
-            return .result(dialog: count > 0 ? "已将 \(count) 块显示器切回原片画质。" : "当前各显示器均已处于原片模式。")
+            if count == 1 { return .result(dialog: "Switched one display back to the original video.") }
+            return .result(dialog: count > 0 ? "Switched \(count) displays back to the original videos." : "All displays already use the originals.")
         }
     }
 }
 
 struct ApplyLocalWallpaperIntent: AppIntent {
-    static let title: LocalizedStringResource = "设置本地视频壁纸"
-    static let description = IntentDescription("将指定的本地 MP4 或 MOV 视频设为显示器动态壁纸。")
+    static let title: LocalizedStringResource = "Set Local Video Wallpaper"
+    static let description = IntentDescription("Use a local MP4 or MOV video as a live wallpaper.")
     static let openAppWhenRun = false
 
-    @Parameter(title: "视频文件")
+    @Parameter(title: "Video File")
     var file: IntentFile
 
-    @Parameter(title: "显示器编号（留空为所有屏幕）")
+    @Parameter(title: "Display number (leave blank for all displays)")
     var displayNumber: Int?
 
     init() {}
@@ -118,43 +120,43 @@ struct ApplyLocalWallpaperIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         guard let controller = WallController.shared else {
-            return .result(dialog: "岚映当前未在后台运行。")
+            return .result(dialog: "MistWall isn’t running in the background.")
         }
         guard let url = file.fileURL, url.isFileURL, FileManager.default.isReadableFile(atPath: url.path) else {
-            return .result(dialog: "请选择可读取的本地 MP4 或 MOV 视频文件。")
+            return .result(dialog: "Choose a readable local MP4 or MOV file.")
         }
         guard (try? await Movie(url: url)) != nil else {
-            return .result(dialog: "无法播放「\(url.lastPathComponent)」，请选择有效的本地 MP4 或 MOV 视频。")
+            return .result(dialog: "Can’t play “\(url.lastPathComponent)”. Choose a valid local MP4 or MOV video.")
         }
         if let displayNumber {
             let idx = displayNumber - 1
             guard controller.slots.indices.contains(idx) else {
-                return .result(dialog: "找不到编号为 \(displayNumber) 的显示器。")
+                return .result(dialog: "Display \(displayNumber) was not found.")
             }
             controller.slots[idx].select(.file(url))
-            return .result(dialog: "已为 \(displayNumber) 号显示器设置壁纸「\(url.lastPathComponent)」。")
+            return .result(dialog: "Set the wallpaper on display \(displayNumber) to “\(url.lastPathComponent)”.")
         }
         for (i, slot) in controller.slots.enumerated() {
             slot.select(.file(url), recordInCatalog: i == 0)
         }
-        return .result(dialog: "已应用壁纸「\(url.lastPathComponent)」。")
+        return .result(dialog: "Applied wallpaper “\(url.lastPathComponent)”.")
     }
 }
 
 struct MistWallFocusFilter: SetFocusFilterIntent {
-    static let title: LocalizedStringResource = "岚映专注模式策略"
-    static let description: LocalizedStringResource? = "进入指定 macOS 专注模式（如工作、游戏或投屏演示）时自动暂停动态壁纸或优先使用节能副本。"
+    static let title: LocalizedStringResource = "MistWall Focus Filter"
+    static let description: LocalizedStringResource? = "Automatically pause live wallpapers or prefer economy copies when a Focus is active."
 
     // Neutral `false` defaults ensure macOS restores normal playback when Focus ends (`MistWallFocusFilter().perform()`).
-    @Parameter(title: "专注期间暂停动态壁纸", default: false)
+    @Parameter(title: "Pause live wallpapers during Focus", default: false)
     var pausePlayback: Bool
 
-    @Parameter(title: "优先切换至已有节能副本", default: false)
+    @Parameter(title: "Prefer existing economy copies", default: false)
     var preferEconomy: Bool
 
     var displayRepresentation: DisplayRepresentation {
-        let subtitle: LocalizedStringResource = pausePlayback ? "暂停全部动态壁纸" : (preferEconomy ? "优先使用节能副本" : "保持正常播放")
-        return DisplayRepresentation(title: "岚映动态壁纸", subtitle: subtitle)
+        let subtitle: LocalizedStringResource = pausePlayback ? "Pause all live wallpapers" : (preferEconomy ? "Prefer economy copies" : "Keep playing normally")
+        return DisplayRepresentation(title: "MistWall Live Wallpapers", subtitle: subtitle)
     }
 
     init() {
@@ -179,27 +181,27 @@ struct MistWallShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: NextWallpaperIntent(),
             phrases: [
-                "用 \(.applicationName) 切换下一张壁纸",
-                "下一张 \(.applicationName) 动态壁纸"
+                "Change the wallpaper with \(.applicationName)",
+                "Next wallpaper in \(.applicationName)"
             ],
-            shortTitle: "下一张壁纸",
+            shortTitle: "Next Wallpaper",
             systemImageName: "forward.end.fill"
         )
         AppShortcut(
             intent: ControlWallpaperPlaybackIntent(),
             phrases: [
-                "切换 \(.applicationName) 播放状态",
-                "暂停或继续 \(.applicationName)"
+                "Toggle playback in \(.applicationName)",
+                "Pause or resume \(.applicationName)"
             ],
-            shortTitle: "暂停/继续壁纸",
+            shortTitle: "Pause or Resume Wallpaper",
             systemImageName: "playpause.fill"
         )
         AppShortcut(
             intent: SetEconomyWallpaperIntent(),
             phrases: [
-                "开启 \(.applicationName) 节能模式"
+                "Enable power saving in \(.applicationName)"
             ],
-            shortTitle: "壁纸节能副本",
+            shortTitle: "Wallpaper Economy Copies",
             systemImageName: "leaf.fill"
         )
     }

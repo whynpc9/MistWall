@@ -23,25 +23,32 @@ import WallpaperCore
         WallController.shared = controller
         controller.start()
         let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        status.button?.image = NSImage(systemSymbolName: "mountain.2.fill", accessibilityDescription: "岚映 MistWall")
-        status.button?.toolTip = "岚映 · 动态壁纸"
-        status.button?.setAccessibilityLabel("岚映 MistWall")
         status.button?.setAccessibilityIdentifier("MistWallStatus")
         let menu = NSMenu()
         menu.delegate = self
         status.menu = menu
         item = status
-        let main = NSMenu()
-        let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "退出岚映", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        main.addItem(withTitle: "", action: nil, keyEquivalent: "").submenu = appMenu
-        let file = NSMenu(title: "文件")
-        file.addItem(withTitle: "关闭窗口", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
-        main.addItem(withTitle: "", action: nil, keyEquivalent: "").submenu = file
-        NSApp.mainMenu = main
+        Localization.shared.onChange = { [weak self] in self?.updateLanguage() }
+        updateLanguage()
         log.info("Application ready")
         let startHidden = CommandLine.arguments.contains("--background") || controller.settings.launchInBackground
         if !startHidden { showPanel() }
+    }
+
+    private func updateLanguage() {
+        guard let status = item else { return }
+        panel?.title = localized("MistWall")
+        status.button?.image = NSImage(systemSymbolName: "mountain.2.fill", accessibilityDescription: localized("MistWall"))
+        status.button?.toolTip = localized("MistWall · Live Wallpaper")
+        status.button?.setAccessibilityLabel(localized("MistWall"))
+        let main = NSMenu()
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: localized("Quit MistWall"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        main.addItem(withTitle: "", action: nil, keyEquivalent: "").submenu = appMenu
+        let file = NSMenu(title: localized("File"))
+        file.addItem(withTitle: localized("Close Window"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        main.addItem(withTitle: "", action: nil, keyEquivalent: "").submenu = file
+        NSApp.mainMenu = main
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -57,49 +64,49 @@ import WallpaperCore
             return row
         }
 
-        add("打开岚映…", "mountain.2", #selector(showPanel))
+        add(localized("Open MistWall…"), "mountain.2", #selector(showPanel))
         if controller.canAdvanceNext() {
-            add("下一张壁纸", "forward.end.fill", #selector(advanceAll))
+            add(localized("Next Wallpaper"), "forward.end.fill", #selector(advanceAll))
         }
         if controller.assigned {
             let paused = controller.isEffectivelyAllPaused
-            add(paused ? "继续播放全部" : "暂停全部", paused ? "play.fill" : "pause.fill", #selector(togglePause))
+            add(paused ? localized("Resume All") : localized("Pause All"), paused ? "play.fill" : "pause.fill", #selector(togglePause))
         }
 
         if !controller.slots.isEmpty {
             menu.addItem(.separator())
             for (index, slot) in controller.slots.enumerated() {
                 let prefix = controller.slots.count > 1 ? "\(index + 1) · " : ""
-                let clip = (slot.activeSource ?? slot.assignment?.source)?.label ?? "系统壁纸"
-                let parent = NSMenuItem(title: "\(prefix)\(slot.monitor.name)（\(slot.status)）", action: nil, keyEquivalent: "")
+                let clip = (slot.activeSource ?? slot.assignment?.source)?.label ?? localized("System Wallpaper")
+                let parent = NSMenuItem(title: "\(prefix)\(slot.monitor.name) · \(slot.status)", action: nil, keyEquivalent: "")
                 parent.image = NSImage(systemSymbolName: slot.monitor.builtIn ? "laptopcomputer" : "display", accessibilityDescription: nil)
                 let sub = NSMenu()
-                let header = NSMenuItem(title: "当前：\(clip)", action: nil, keyEquivalent: "")
+                let header = NSMenuItem(title: localized("Current: \(clip)"), action: nil, keyEquivalent: "")
                 header.isEnabled = false
                 sub.addItem(header)
 
                 if let assignment = slot.assignment {
                     let isPaused = controller.isEffectivelyAllPaused || assignment.paused
-                    add(isPaused ? "继续此屏" : "暂停此屏",
+                    add(isPaused ? localized("Resume This Display") : localized("Pause This Display"),
                         isPaused ? "play.fill" : "pause.fill",
                         #selector(toggleSlotPause(_:)),
                         represented: slot.id,
                         into: sub)
                     if controller.canAdvanceNext(for: slot) {
-                        add("切到下一张", "forward.end", #selector(advanceSlot(_:)), represented: slot.id, into: sub)
+                        add(localized("Next on This Display"), "forward.end", #selector(advanceSlot(_:)), represented: slot.id, into: sub)
                     }
                     let hasProxy = slot.activeProxyID != nil || (slot.sourceInfo ?? slot.info)?.needsProxy(for: assignment.preset) == true
                     if hasProxy && !slot.usingOfflineProxyFallback {
-                        add(assignment.useProxy ? "切回原片" : "启用节能副本",
+                        add(assignment.useProxy ? localized("Use Original") : localized("Use Economy Copy"),
                             "leaf",
                             #selector(toggleSlotEconomy(_:)),
                             represented: slot.id,
                             into: sub)
                     }
                     sub.addItem(.separator())
-                    add("恢复系统壁纸", "xmark.circle", #selector(clearSlot(_:)), represented: slot.id, into: sub)
+                    add(localized("Restore System Wallpaper"), "xmark.circle", #selector(clearSlot(_:)), represented: slot.id, into: sub)
                 } else {
-                    add("使用内置壁纸", "sparkles", #selector(applySampleToSlot(_:)), represented: slot.id, into: sub)
+                    add(localized("Use Built-in Wallpaper"), "sparkles", #selector(applySampleToSlot(_:)), represented: slot.id, into: sub)
                 }
                 parent.submenu = sub
                 menu.addItem(parent)
@@ -111,21 +118,21 @@ import WallpaperCore
         if controller.slots.count > 1 && (toEco > 0 || toRaw > 0) {
             menu.addItem(.separator())
             if toEco > 0 {
-                add("全部切至已有节能副本（\(toEco) 屏）", "leaf.fill", #selector(batchToEconomy))
+                add(localized("Use Cached Economy Copies (\(toEco))"), "leaf.fill", #selector(batchToEconomy))
             }
             if toRaw > 0 {
-                add("全部切回原片（\(toRaw) 屏）", "film", #selector(batchToOriginal))
+                add(localized("Use Originals (\(toRaw))"), "film", #selector(batchToOriginal))
             }
         }
 
         menu.addItem(.separator())
         let loginEnabled = SMAppService.mainApp.status == .enabled
-        let loginRow = add("登录时后台自启", loginEnabled ? "checkmark.circle.fill" : "circle", #selector(toggleLoginItem))
+        let loginRow = add(localized("Launch in Background at Login"), loginEnabled ? "checkmark.circle.fill" : "circle", #selector(toggleLoginItem))
         loginRow.state = loginEnabled ? .on : .off
-        add(controller.diagnosticsVisible ? "关闭屏幕诊断浮层" : "显示屏幕诊断浮层", "waveform", #selector(toggleDiagnostics))
+        add(controller.diagnosticsVisible ? localized("Hide Display Diagnostics") : localized("Show Display Diagnostics"), "waveform", #selector(toggleDiagnostics))
 
         menu.addItem(.separator())
-        add("退出岚映", "power", #selector(quit))
+        add(localized("Quit MistWall"), "power", #selector(quit))
     }
 
     @objc func togglePause() { controller.setAllPaused(!controller.isEffectivelyAllPaused) }
@@ -180,7 +187,7 @@ import WallpaperCore
         } catch {
             log.error("Login item registration failed: \(error.localizedDescription, privacy: .public)")
             showPanel()
-            controller.selected?.error = "无法更改登录项（请确认应用位于 /Applications 且已在系统设置中允许）：\(error.localizedDescription)"
+            controller.selected?.error = localized("Couldn’t change the login item. Check that MistWall is in /Applications and allowed in System Settings. \(error.localizedDescription)")
         }
     }
 
@@ -191,7 +198,7 @@ import WallpaperCore
             let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                                   styleMask: [.titled, .closable, .miniaturizable, .fullSizeContentView],
                                   backing: .buffered, defer: false)
-            window.title = "岚映 · MistWall"
+            window.title = localized("MistWall")
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
             window.isMovableByWindowBackground = !multiple

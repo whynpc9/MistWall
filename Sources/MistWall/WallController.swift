@@ -35,7 +35,7 @@ private func powerSourceCallback(_ context: UnsafeMutableRawPointer?) {
     @ObservationIgnored private var staticSyncTasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var staticSyncGenerations: [String: UInt64] = [:]
     var selection: String?
-    var fileError: String?
+    var fileError: String.LocalizationValue?
     @ObservationIgnored private var policy = PlaybackPolicy()
     @ObservationIgnored private let files: SettingsFiles
     @ObservationIgnored private var reconcile: Task<Void, Never>?
@@ -72,7 +72,7 @@ private func powerSourceCallback(_ context: UnsafeMutableRawPointer?) {
         do {
             settings = try files.load()
         } catch {
-            fileError = "无法读取配置，已停止自动保存。请检查 settings.json。"
+            fileError = "Couldn’t read settings. Autosave is paused. Check settings.json."
         }
         refreshCopiesSize()
     }
@@ -394,7 +394,7 @@ private func powerSourceCallback(_ context: UnsafeMutableRawPointer?) {
         do {
             try files.save(next)
         } catch {
-            a.error = "无法保存屏幕配置，壁纸没有交换。"
+            a.error = localized("Couldn’t save display settings. Wallpapers were left in place.")
             selection = a.id
             return false
         }
@@ -1063,6 +1063,6 @@ private func powerSourceCallback(_ context: UnsafeMutableRawPointer?) {
     private func save() {
         guard fileError == nil else { return }
         do { try files.save(settings) }
-        catch { fileError = "无法保存配置。请检查存储空间和目录权限。" }
+        catch { fileError = "Couldn’t save settings. Check free space and folder permissions." }
     }
 }

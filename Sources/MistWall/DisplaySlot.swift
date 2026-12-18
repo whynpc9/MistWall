@@ -58,16 +58,16 @@ import WallpaperCore
     }
 
     var status: String {
-        if loading { return "正在载入" }
+        if loading { return localized("Loading") }
         if info == nil {
             if let missingReason { return missingReason.label }
-            return assignment == nil ? "系统壁纸" : "无法播放"
+            return assignment == nil ? localized("System Wallpaper") : localized("Can’t play")
         }
         if let reason {
-            return player?.isHibernated == true ? "\(reason.rawValue) · 已休眠" : reason.rawValue
+            return player?.isHibernated == true ? localized("\(reason.title) · Sleeping") : reason.title
         }
-        if usingOfflineProxyFallback { return "原片离线 · 暂播副本" }
-        return "播放中"
+        if usingOfflineProxyFallback { return localized("Original offline · Playing copy") }
+        return localized("Playing")
     }
 
     var activeSource: Source? {
@@ -337,7 +337,7 @@ import WallpaperCore
         let sourceReadable = FileManager.default.isReadableFile(atPath: activeSrc.url.path) && !Source.isInTrash(activeSrc.url)
         if usingOfflineProxyFallback || !sourceReadable {
             guard let sharedActive else {
-                error = "原片当前离线，无法切换到尚未生成的副本档位。"
+                error = localized("The original is offline. Choose a preset with an existing copy.")
                 return
             }
             next.preset = preset
@@ -377,7 +377,7 @@ import WallpaperCore
         guard !usingOfflineProxyFallback,
               FileManager.default.isReadableFile(atPath: activeSrc.url.path),
               !Source.isInTrash(activeSrc.url) else {
-            error = "原片当前离线，无法删除正在兜底的本地副本。"
+            error = localized("The original is offline. The local copy is still in use and can’t be deleted.")
             return
         }
         if useDark {
@@ -679,7 +679,7 @@ import WallpaperCore
             do { try await Task.sleep(for: .seconds(15)) } catch { return }
             guard let self, let candidate, self.pending === candidate, self.loadGeneration == token else { return }
             self.cancel()
-            self.error = "载入超时，请检查视频文件。"
+            self.error = localized("Loading timed out. Check the video file.")
         }
     }
 }

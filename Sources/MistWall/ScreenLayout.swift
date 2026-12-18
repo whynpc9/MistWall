@@ -37,7 +37,7 @@ struct ScreenLayout {
             let panel = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
                                 backing: .buffered, defer: false)
             panel.identifier = NSUserInterfaceItemIdentifier("MistWallIdentify-\(index + 1)")
-            panel.title = "显示器 \(index + 1)"
+            panel.title = localized("Display \(index + 1)")
             panel.isReleasedWhenClosed = false
             panel.isOpaque = false
             panel.backgroundColor = .clear
@@ -85,8 +85,8 @@ struct ScreenLayout {
 
     func showDiagnostics(for slots: [DisplaySlot]) {
         hideDiagnostics()
-        let cardWidth: CGFloat = 336
-        let cardHeight: CGFloat = 128
+        let cardWidth: CGFloat = 404
+        let cardHeight: CGFloat = 146
         for (index, slot) in slots.enumerated() {
             let visible = slot.monitor.visibleFrame
             let rect = CGRect(
@@ -98,7 +98,7 @@ struct ScreenLayout {
             let panel = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
                                 backing: .buffered, defer: false)
             panel.identifier = NSUserInterfaceItemIdentifier("MistWallDiagnostics-\(index + 1)")
-            panel.title = "诊断 \(index + 1)"
+            panel.title = localized("Diagnostics \(index + 1)")
             panel.isReleasedWhenClosed = false
             panel.isOpaque = false
             panel.backgroundColor = .clear
@@ -151,41 +151,41 @@ struct ScreenLayout {
 
     static func diagnosticSummary(index: Int, slot: DisplaySlot) -> String {
         let mon = slot.monitor
-        let header = "#\(index) \(mon.name)\(mon.isMain ? " [主屏]" : "")"
-        let res = "像素 \(Int(mon.pixels.width))×\(Int(mon.pixels.height)) · 逻辑 \(Int(mon.frame.width))×\(Int(mon.frame.height)) · \(mon.hardwareID ?? mon.id.prefix(12).description)"
+        let header = "#\(index) \(mon.name)\(mon.isMain ? " [\(localized("Main"))]" : "")"
+        let res = localized("Pixels \(Int(mon.pixels.width))×\(Int(mon.pixels.height)) · Points \(Int(mon.frame.width))×\(Int(mon.frame.height)) · \(mon.hardwareID ?? mon.id.prefix(12).description)")
 
         guard let assignment = slot.assignment else {
-            return "\(header)\n\(res)\n状态：系统静态壁纸（未分配视频）"
+            return localized("\(header)\n\(res)\nStatus: System wallpaper (no video)")
         }
 
         let modeLabel: String
         if slot.usingOfflineProxyFallback {
-            modeLabel = "原片离线 · 暂播副本(\(assignment.preset.rawValue))"
+            modeLabel = localized("Offline · Copy (\(assignment.preset.title))")
         } else if assignment.useProxy {
-            modeLabel = "节能副本(\(assignment.preset.rawValue))"
+            modeLabel = localized("Economy copy (\(assignment.preset.title))")
         } else {
-            modeLabel = "原片"
+            modeLabel = localized("Original")
         }
 
         let isDarkVariant = assignment.usesDarkVariant(darkAppearance: slot.darkAppearance)
         let activeLabel = (slot.activeSource ?? assignment.source).label + (isDarkVariant ? " 🌙" : "")
         let specLine: String
         if let info = slot.info {
-            let liveFPS = slot.player?.renderedFPS.map { String(format: " · 实测 %.1f fps", $0) } ?? ""
-            let hw = info.supportsHardware ? "硬解" : "软解"
+            let liveFPS = slot.player?.renderedFPS.map { String(format: localized(" · Measured %.1f fps"), $0) } ?? ""
+            let hw = info.supportsHardware ? localized("HW") : localized("SW")
             specLine = "\(activeLabel) [\(modeLabel)]\n\(Int(info.size.width))×\(Int(info.size.height)) · \(info.codecName) · \(String(format: "%.0f", info.fps))fps\(liveFPS) · \(hw)"
         } else {
-            specLine = "\(activeLabel) [\(modeLabel)]\n规格不可用"
+            specLine = localized("\(activeLabel) [\(modeLabel)]\nSpecs unavailable")
         }
 
         var latency = ""
         if let first = slot.player?.firstFrameLatencyMs {
-            latency += String(format: " · 首帧 %.0fms", first)
+            latency += String(format: localized(" · First frame %.0f ms"), first)
         }
         if let wake = slot.player?.lastWakeLatencyMs {
-            latency += String(format: " · 唤醒 %.0fms", wake)
+            latency += String(format: localized(" · Wake %.0f ms"), wake)
         }
-        let stateLine = "状态：\(slot.status)\(latency)"
+        let stateLine = localized("Status: \(slot.status)\(latency)")
         return "\(header)\n\(res)\n\(specLine)\n\(stateLine)"
     }
 }

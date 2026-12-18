@@ -27,6 +27,11 @@ mkdir -p "$bundle/Contents/"{MacOS,Resources}
 cp -f "$binary" "$bundle/Contents/MacOS/$name"
 cp Resources/Dusk.mp4 Resources/MistWall.icns "$bundle/Contents/Resources/"
 
+for language in en zh-Hans; do
+  mkdir -p "$bundle/Contents/Resources/$language.lproj"
+  cp "Resources/$language.lproj/"*.strings "$bundle/Contents/Resources/$language.lproj/"
+done
+
 # SwiftPM puts each package's resources in its own bundle next to the binary (KubaiIcons' icon
 # data, for one). Bundle.module finds them through Bundle.main, so they have to travel along.
 find "$bundle/Contents/Resources" -maxdepth 1 -name '*.bundle' -exec rm -rf {} +
@@ -85,21 +90,20 @@ xcrun appintentsmetadataprocessor \
   --source-file-list "$intents_tmp/sources.txt" \
   --swift-const-vals-list "$intents_tmp/consts.txt" \
   --compile-time-extraction \
-  --deployment-aware-processing \
-  --no-app-shortcuts-localization
+  --deployment-aware-processing
 cat > "$bundle/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
   <key>CFBundleIdentifier</key><string>local.MistWall</string>
   <key>CFBundleName</key><string>MistWall</string>
-  <key>CFBundleDisplayName</key><string>岚映 MistWall</string>
+  <key>CFBundleDisplayName</key><string>MistWall</string>
   <key>CFBundleExecutable</key><string>MistWall</string>
   <key>CFBundleIconFile</key><string>MistWall.icns</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleVersion</key><string>3</string>
   <key>CFBundleShortVersionString</key><string>0.3.0</string>
-  <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+  <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>LSUIElement</key><true/>

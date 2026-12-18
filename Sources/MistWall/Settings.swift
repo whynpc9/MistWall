@@ -14,11 +14,11 @@ enum MultiScreenSyncMode: String, Codable, Sendable, CaseIterable {
     case linkedAdvance = "联动同切"
     case sharedClip = "多屏同片"
 
-    var helpText: String {
+    @MainActor var helpText: String {
         switch self {
-        case .independent: "每块显示器独立选片与轮播"
-        case .linkedAdvance: "触发切换或定时轮播时，所有轮播屏幕同步切到各自下一张"
-        case .sharedClip: "多块屏幕同步播放同一支视频（自动共用同一份节能副本）"
+        case .independent: localized("Choose and rotate videos separately on each display.")
+        case .linkedAdvance: localized("Advance each display’s rotation together, on a timer or manually.")
+        case .sharedClip: localized("Play the same video on all displays and share one economy copy.")
         }
     }
 }
@@ -101,10 +101,10 @@ enum MissingSourceReason: Equatable, Sendable {
     case volumeOffline(String)
     case fileMissing
 
-    var label: String {
+    @MainActor var label: String {
         switch self {
-        case .volumeOffline(let volume): "等待外置磁盘「\(volume)」"
-        case .fileMissing: "找不到原片"
+        case .volumeOffline(let volume): localized("Waiting for drive “\(volume)”")
+        case .fileMissing: localized("Original not found")
         }
     }
 }
@@ -120,9 +120,9 @@ enum Source: Equatable, Codable {
         }
     }
 
-    var label: String {
+    @MainActor var label: String {
         switch self {
-        case .sample: "暮色湖光"
+        case .sample: localized("Dusk on the Lake")
         case .file(let url): url.lastPathComponent
         }
     }

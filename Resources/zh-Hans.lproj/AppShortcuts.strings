@@ -1,0 +1,5 @@
+"Change the wallpaper with ${applicationName}" = "用 ${applicationName} 切换下一张壁纸";
+"Next wallpaper in ${applicationName}" = "下一张 ${applicationName} 动态壁纸";
+"Toggle playback in ${applicationName}" = "切换 ${applicationName} 播放状态";
+"Pause or resume ${applicationName}" = "暂停或继续 ${applicationName}";
+"Enable power saving in ${applicationName}" = "开启 ${applicationName} 节能模式";

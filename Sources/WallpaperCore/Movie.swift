@@ -6,10 +6,10 @@ public enum MovieError: LocalizedError {
     case missing, invalid, exportUnavailable, playback
     public var errorDescription: String? {
         switch self {
-        case .missing: "找不到视频或没有读取权限，请重新选择。"
-        case .invalid: "无法播放此视频，请选择本地 MP4 或 MOV 视频。"
-        case .exportUnavailable: "无法为此视频生成节能副本。"
-        case .playback: "视频播放失败，请更换视频或重试。"
+        case .missing: InterfaceLanguage.current.text("The video is missing or unreadable. Choose it again.")
+        case .invalid: InterfaceLanguage.current.text("Can’t play this video. Choose a local MP4 or MOV video.")
+        case .exportUnavailable: InterfaceLanguage.current.text("Couldn’t create an economy copy of this video.")
+        case .playback: InterfaceLanguage.current.text("Playback failed. Try again or choose another video.")
         }
     }
 }
@@ -51,9 +51,9 @@ public enum EconomyPreset: String, Codable, Sendable, CaseIterable {
 
     public var summary: String {
         switch self {
-        case .saver: "最高 1080p · 15 fps"
-        case .balanced: "最高 1080p · 20–24 fps"
-        case .sharp: "最高 1440p · 24–30 fps"
+        case .saver: InterfaceLanguage.current.text("Up to 1080p · 15 fps")
+        case .balanced: InterfaceLanguage.current.text("Up to 1080p · 20–24 fps")
+        case .sharp: InterfaceLanguage.current.text("Up to 1440p · 24–30 fps")
         }
     }
 }

@@ -4,6 +4,8 @@ English | [简体中文](README.zh-CN.md)
 
 A measurable, controllable, low-overhead local video wallpaper app built for Apple Silicon (benchmarked on M4 Max). Written in Swift 6 with AppKit, SwiftUI, AVFoundation, and AppIntents, targeting macOS 26 natively on `arm64` under the MIT License. Zero runtime FFmpeg dependency, no online catalog, no accounts, and no persistent privileged helper daemon.
 
+MistWall follows your macOS language preferences by default. Open the gear in the sidebar and choose **Settings → Language** to switch between **System Default**, **简体中文**, and **English**. Changes take effect immediately and persist across launches. Shortcuts, Focus, and system controls use the language set by macOS.
+
 ![Control panel in single-display mode](docs/panel.png)
 
 ## Key Features
