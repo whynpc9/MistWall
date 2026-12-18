@@ -1,56 +1,59 @@
-# 岚映 MistWall
+# MistWall (岚映)
 
-为 Apple Silicon（实测 M4 Max）制作的可测、可控低开销本地视频壁纸应用。Swift 6、AppKit、SwiftUI、AVFoundation、AppIntents，部署目标为 macOS 26，原生 arm64，MIT 许可证。运行时不依赖 FFmpeg，无联网目录、账号或常驻特权辅助进程。
+English | [简体中文](README.zh-CN.md)
 
-![单屏模式](docs/panel.png)
+A measurable, controllable, low-overhead local video wallpaper app built for Apple Silicon (benchmarked on M4 Max). Written in Swift 6 with AppKit, SwiftUI, AVFoundation, and AppIntents, targeting macOS 26 natively on `arm64` under the MIT License. Zero runtime FFmpeg dependency, no online catalog, no accounts, and no persistent privileged helper daemon.
 
-## 核心特性
+![Control panel in single-display mode](docs/panel.png)
 
-1. **逐屏本地播放与零侵入默认策略**：每块扩展显示器可独立选片、暂停、设置填满/适应/拉伸。默认仅放置不可抢焦点的桌面覆盖层，**不改写系统静态壁纸**，不请求录屏与辅助功能权限；退出应用立即露出原系统壁纸。
-2. **三档可逆节能副本与同源共享**：支持按需离线生成无 B 帧、低 DPB 的硬件 HEVC 节能副本（`极致省电` 1080p·15fps / `均衡默认` 1080p·20–24fps / `大屏清晰` 1440p·24–30fps），支持 HDR → Rec.709 色调映射，保留原片并可随时切回或单独清理副本。多块屏幕选择同一原片与同档预设时自动共用单次编码与同一份缓存文件。
-3. **文件移动自愈与外置磁盘离线兜底**：使用 Bookmark 自动跟随同卷移动或重命名的视频；外置磁盘未挂载时若已有本地节能副本则自动降级暂播副本，磁盘挂载后自动恢复；支持一键重新定位丢失原片。
-4. **轻量组织、多屏联动与明暗双片**：支持收藏与最近使用列表、本地文件夹或收藏自动轮播（顺序/随机、定时或唤醒切换、平滑交叉淡入淡出），支持**「各屏独立 / 联动同切 / 多屏同片」**三种多屏模式，并支持为单屏绑定浅色/深色外观双视频随系统主题自动切换。
-5. **免权限遮挡暂停与零位图睡眠休眠**：基于窗口几何扫描线检测全屏/最大化/分屏遮挡，逐屏暂停并在延迟后卸载解码器与 `IOSurface` 池；系统睡眠、锁屏或全屏 Space 不可见时不抓取冻结位图，消除合盖瞬间的解码读盘峰值。
-6. **快捷指令、Siri 与专注模式过滤条件**：内置 `AppIntents` 与 `SetFocusFilterIntent`，可在 macOS「快捷指令」或「系统设置 → 专注模式」中配置进入工作/游戏/演示模式时自动暂停壁纸或优先使用节能副本，离开专注模式自动恢复。
-7. **可选调度中心静帧对齐**：默认关闭；开启后会备份原系统壁纸并将视频首帧设为系统静态壁纸以对齐 Mission Control 桌面缩略图（非动态锁屏），关闭开关或恢复单屏壁纸时立即还原原系统静态壁纸。
+## Key Features
 
-## 多屏操作与诊断
+1. **Per-Display Local Playback & Non-Intrusive Defaults**: Assign independent videos, pause states, and scaling modes (Fill / Fit / Stretch) to each extended display. By default, MistWall places non-activating desktop overlay windows **without modifying your system static wallpaper** and without requesting Screen Recording or Accessibility permissions; quitting the app immediately reveals your original system wallpaper.
+2. **Three-Tier Reversible Economy Proxies & Deduplicated Sharing**: Generate offline hardware-encoded HEVC economy proxies without B-frames and with a low DPB footprint (`Saver` 1080p · 15 fps / `Balanced` 1080p · 20–24 fps / `Sharp` 1440p · 24–30 fps), with HDR-to-Rec.709 tone mapping. Original files remain untouched, and you can switch back or purge proxies individually at any time. When multiple displays select the same source and preset, they share a single encode job and one cached proxy file.
+3. **Self-Healing File Tracking & External Drive Fallback**: Uses macOS Bookmarks to automatically follow videos moved or renamed on the same volume. When an external drive is unmounted, MistWall falls back to the local economy proxy if available and automatically restores the original when the drive remounts; missing originals can also be relinked in one click.
+4. **Lightweight Organization, Multi-Display Sync & Light/Dark Pairs**: Includes Favorites and Recents, automatic rotation from a local folder or Favorites (sequential/shuffle, timed or wake-triggered, with smooth crossfade transitions), three multi-display sync modes (**Independent / Linked Advance / Shared Clip**), and per-display Light/Dark appearance video pairs that switch automatically with macOS appearance.
+5. **Permission-Free Occlusion Pause & Zero-Bitmap Sleep Hibernation**: Detects fullscreen, maximized, and tiled window occlusion using a scanline geometry pass, pausing individual displays and releasing decoders and `IOSurface` pools after a grace delay. Skips freeze-frame bitmap capture during sleep, lock screen, or invisible fullscreen Spaces to eliminate decode and disk spikes on lid close.
+6. **Shortcuts, Siri & Focus Filter Automation**: Built-in `AppIntents` and `SetFocusFilterIntent` let you configure macOS Shortcuts or **System Settings → Focus** to automatically pause wallpapers or prefer economy proxies during Work, Gaming, or Presentation Focus modes, restoring automatically when Focus ends.
+7. **Optional Mission Control Static Frame Sync**: Off by default. When enabled, MistWall backs up your original system wallpaper and sets the video's first frame as the static desktop image so Mission Control thumbnails stay aligned (not a dynamic lock screen). Turning the toggle off or resetting a display immediately restores the backed-up static wallpaper.
 
-连接两块及以上显示器时，面板顶部自动展示等比排列图（带白线者为主屏）：
-- 点击「识别」在各屏短暂显示编号；点击「诊断浮层」在各屏左上角实时叠显分辨率、硬件绑定键、播放模式（原片/副本/离线兜底）、编码与实测渲染帧率、暂停/休眠状态与首帧/唤醒耗时。
-- 拖拽缩略图到另一屏即可原子交换壁纸（视频、明暗绑定与副本跟随移动，缩放与手动暂停留在原屏）。
-- 菜单栏图标支持一键下一张、全局/分屏暂停继续、分屏切换节能副本、以及可选的 `SMAppService` 登录时后台静默自启。
+## Multi-Display Controls & Diagnostics
 
-## 构建、测试与标准化性能横评
+When two or more displays are connected, the top of the panel renders a proportional display arrangement map (the primary display is marked with a white top bar):
 
-使用 Xcode 26.2 或兼容新版本（脚本不修改全局 `xcode-select`）：
+- Click **Identify** (`识别`) to briefly flash numbered badges on every screen; click **Diagnostics HUD** (`诊断浮层`) to overlay live resolution, hardware binding key, playback mode (Original / Proxy / Offline Fallback), codec and measured render FPS, pause/hibernation state, and first-frame/wake latency in the top-left corner of each display.
+- Drag a display tile onto another to atomically swap wallpapers (videos, Light/Dark bindings, and proxies move together while scaling mode and manual pause state stay on each display).
+- The menu bar item provides one-click Next Wallpaper, global and per-display pause/resume, per-display economy proxy switching, and optional silent launch at login via `SMAppService`.
+
+## Build, Test & Standardized Peer Benchmarking
+
+Requires Xcode 26.2 or a compatible newer release (scripts do not alter global `xcode-select`):
 
 ```sh
-# 打包 Release 应用并启动校验（自动提取打包 Metadata.appintents）
+# Build the Release app bundle and run verification (automatically extracts Metadata.appintents)
 ./script/build_and_run.sh --verify
-# 仅构建打包 dist/MistWall.app
+# Build dist/MistWall.app only
 ./script/build_and_run.sh --build
-# 运行全量自动化单元测试
+# Run the full automated unit test suite
 source script/toolchain.sh
 xcrun swift test
 ```
 
-同机性能测量与跨产品横评（支持覆盖层对照 `mistwall` / `lively` / `muralume` / `wallflow` 及系统壁纸管线对照 `phosphene`，自动合并统计 `VTDecoderXPCService`、`WindowServer` 与系统管线 `WallpaperAgent` 进程组）：
+On-device performance sampling and cross-app peer benchmarking (supports overlay peers `mistwall` / `lively` / `muralume` / `wallflow` as well as system wallpaper pipeline peer `phosphene`, aggregating `VTDecoderXPCService`, `WindowServer`, and system pipeline `WallpaperAgent` process groups):
 
 ```sh
 python3 script/benchmark_peers.py mistwall --duration 60 --interval 10
 ```
 
-详见 [优化演进路线](docs/roadmap.md)、[五屏实测与重连验证](docs/multi-display.md) 和 [单屏与模拟四路基线](docs/performance.md)。
+See the [Optimization Roadmap](docs/roadmap.md), [Five-Display Benchmarks & Reconnection Verification](docs/multi-display.md), and [Single-Display & Simulated Quad-Stream Baseline](docs/performance.md).
 
-## 致谢与开源参考
+## Acknowledgments & Open-Source References
 
-岚映全部代码以 Swift 6 从零独立编写（MIT 许可证，见 [LICENSE](LICENSE)，不含任何第三方依赖或 GPL 代码）。在产品特性与工程取舍上，感谢以下同赛道 **MIT** 开源项目的探索与启发：
+MistWall is written completely from scratch in Swift 6 under the MIT License (see [LICENSE](LICENSE), with no third-party dependencies and no GPL code). For product ideas and engineering trade-offs, thanks to the following **MIT-licensed** open-source projects in the macOS video wallpaper space:
 
-- [Lively](https://github.com/harshabala/lively)：Bookmark 文件移动追踪、丢失素材重定位交互与浅色/深色外观双片绑定思路。
-- [Muralume](https://github.com/MisakiHCL/Muralume)：素材元数据池与分屏分配解耦、切片交叉淡入淡出与共享/独立播放队列思路。
-- [WallFlow](https://github.com/ritulsingh/WallFlow)：分档帧率控制、`AppIntents` 快捷指令 / Siri 自动化与可选静帧同步思路。
-- [CineWall](https://github.com/svkrvavilla/CineWall)：零复制引用下的外置存储挂载/卸载恢复体验。
-- [SakuraWallpaper](https://github.com/yueseqaz/SakuraWallpaper)：「各屏独立 vs 多屏成组联动」轮播模式划分。
-- [OpenWallpaperMac](https://github.com/MozeeB/OpenWallpaperMac)：导入素材的播放开销分级提示与同源缓存复用思路。
-- [Phosphene](https://github.com/kageroumado/phosphene) 与 [Driftwood](https://github.com/iamEvanYT/driftwood)：作为系统壁纸扩展管线方向的独立参照，启发横评脚本合并统计 `WallpaperAgent` 与对应扩展进程组。
+- [Lively](https://github.com/harshabala/lively): Bookmark-based file move tracking, missing-asset relinking UX, and Light/Dark appearance video pair binding.
+- [Muralume](https://github.com/MisakiHCL/Muralume): Decoupled media metadata catalog vs. per-display assignments, crossfade transitions, and shared/independent playback queues.
+- [WallFlow](https://github.com/ritulsingh/WallFlow): Tiered frame-rate ceilings, `AppIntents` Shortcuts / Siri automation, and opt-in static frame synchronization.
+- [CineWall](https://github.com/svkrvavilla/CineWall): Zero-copy reference recovery across external volume mount and unmount cycles.
+- [SakuraWallpaper](https://github.com/yueseqaz/SakuraWallpaper): Independent per-display vs. grouped multi-display rotation modes.
+- [OpenWallpaperMac](https://github.com/MozeeB/OpenWallpaperMac): Playback cost hints on import and shared proxy caching across displays using the same source.
+- [Phosphene](https://github.com/kageroumado/phosphene) & [Driftwood](https://github.com/iamEvanYT/driftwood): Independent references for the system wallpaper extension pipeline, informing how our benchmark script aggregates `WallpaperAgent` and extension process groups.

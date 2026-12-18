@@ -1,49 +1,51 @@
-# 0.1 单屏与同屏四路基线
+# 0.1 Single-Display & Simulated Quad-Stream Baseline
 
-后续实测见 [0.2 四外屏与五屏](multi-display.md)。
+English | [简体中文](performance.zh-CN.md)
 
-2026-12-18，macOS 26.6.2，40 核 GPU 的 Apple M4 Max，接交流电，单块 3456 × 2234 内屏，逻辑尺寸 1728 × 1117。采用 Release arm64 构建。CPU 百分比以一个逻辑核为 100%，物理内存为进程的 phys_footprint。所有数值均为本次测量，结果会随素材、系统负载和显示器变化。
+For follow-up multi-monitor measurements, see [0.2 Four External Displays & Five-Display Benchmark](multi-display.md).
 
-## 日常使用
+Measured on 2026-12-18 on macOS 26.6.2, Apple M4 Max (40-core GPU), AC power, single built-in 3456 × 2234 display (1728 × 1117 logical points), Release `arm64` build. CPU percentage is normalized to 100% per logical core; physical memory is the process `phys_footprint`. All figures reflect this specific measurement session and will vary with source media, system load, and displays.
 
-[完整应用采样](measurements/app.txt)在导入和切换视频、关闭控制面板后进行，播放自带的 1920 × 1080、24 fps H.264 无声循环壁纸。每 10 秒记录一次，共 180.1 秒。
+## Everyday Usage
 
-| 指标 | 测量值 |
+The [full app sample](measurements/app.txt) was taken after importing and switching videos and closing the control panel, playing the bundled 1920 × 1080, 24 fps silent looping H.264 wallpaper. Sampled every 10 seconds for 180.1 seconds total.
+
+| Metric | Measured Value |
 | --- | ---: |
-| 主进程平均 CPU | 1.794% |
-| 主进程物理内存，起始 → 结束 | 46.81 → 43.63 MiB |
-| 采样期间的进程磁盘写入 | 0 KiB |
-| 每秒中断唤醒次数 | 60.71 |
+| Main process average CPU | 1.794% |
+| Main process physical memory (start → end) | 46.81 → 43.63 MiB |
+| Process disk writes during sampling | 0 KiB |
+| Interrupt wakeups per second | 60.71 |
 
-采样窗口没有覆盖打开控制面板和生成副本时的资源峰值。生成副本需要一次性解码和编码，会短时提高内存和算力消耗。上述数字不能当作整机功耗。
+This sampling window does not include transient spikes from opening the control panel or generating economy proxies. Generating a proxy performs a one-time decode and encode pass, temporarily increasing memory and compute usage. These numbers do not represent whole-machine power draw.
 
-## 渲染核心对照
+## Render Core Comparison
 
-用独立的 PlaybackProbe 进程运行和主应用相同的 DesktopPlayer。每段先等首帧、检查可见及正在播放、再预热两秒。CPU 使用进程用户态与内核态时间差除以实际经过时间。物理内存取播放段末值。暂停 5 秒后还要恢复播放并核对时间轴。每组均为单次测量。
+The standalone `PlaybackProbe` binary runs the exact same `DesktopPlayer` used by the main app. Each run waits for the first frame, verifies visibility and active playback, and warms up for 2 seconds. CPU is computed from process user + system time delta divided by wall-clock elapsed time. Physical memory is recorded at the end of the playback segment. After a 5-second pause, playback resumes and timeline progression is verified. Each row is a single run.
 
-| 输入和播放方式 | 采样 | 播放 CPU | 暂停 CPU | 播放内存 |
+| Input & Playback Mode | Duration | Playing CPU | Paused CPU | Playing Memory |
 | --- | ---: | ---: | ---: | ---: |
-| [单路 1080p60 H.264](measurements/single-original.txt) | 31 秒 | 2.919% | 0.017% | 14.8 MiB |
-| [同源 1080p20 HEVC](measurements/single-economy.txt) | 31 秒 | 1.496% | 0.022% | 16.6 MiB |
-| [四路 4K60 HEVC](measurements/four-original.txt) | 35 秒 | 13.391% | 0.030% | 25.1 MiB |
-| [四路 1080p20 HEVC](measurements/four-economy.txt) | 35 秒 | 5.017% | 0.025% | 23.0 MiB |
+| [Single 1080p60 H.264](measurements/single-original.txt) | 31 s | 2.919% | 0.017% | 14.8 MiB |
+| [Same source, 1080p20 HEVC proxy](measurements/single-economy.txt) | 31 s | 1.496% | 0.022% | 16.6 MiB |
+| [Quad 4K60 HEVC](measurements/four-original.txt) | 35 s | 13.391% | 0.030% | 25.1 MiB |
+| [Quad 1080p20 HEVC proxy](measurements/four-economy.txt) | 35 s | 5.017% | 0.025% | 23.0 MiB |
 
-- 单路使用本机 Dynamic Wallpaper 24.9 随包的 10 秒样片，只作本地输入。原应用未运行，未测两款应用的直接差值。仓库与应用包均不含其素材和代码。
-- 四路使用内置原创视频生成四个色相、长度不同的独立文件，分别为 8、9、10、11 秒。源素材为 24 fps，4K60 压测文件有重复帧，不能覆盖所有高运动、高码率、HDR 视频。单块内屏分四个区域显示，各有独立的窗口、队列与循环器。四路各自跨过 3 到 4 个循环边界。
-- [原片隔离测试](measurements/isolation-original.txt)和[副本隔离测试](measurements/isolation-economy.txt)增加了单路暂停检查。仅第二路停止时，另三路在两秒内分别推进约两秒。
-- [遮挡测试](measurements/occlusion.txt)用桌面层上方的另一个不透明窗口覆盖全部画面。播放时 1.502%，完全遮挡时 0.027%，连续 3 秒停留在 3.175 秒处。移除遮挡后继续计时。
-- 数据未包括 WindowServer、系统解码服务、GPU、媒体引擎、外接显示器链路和功耗。仅确认编码格式受设备硬解支持，没有逐路证明硬解会话。时间轴推进不等同于逐帧无丢帧。四块真实外屏仍需对照测试。
+- The single-stream test uses a 10-second sample clip bundled locally with Dynamic Wallpaper 24.9 strictly as a local input file. The original app was not running, and no direct app-to-app delta was measured. Neither this repository nor the app bundle contains its assets or code.
+- The quad-stream stress test derives four distinct hue-shifted files of different durations (8, 9, 10, and 11 seconds) from the bundled original video. Because the source is 24 fps, the 4K60 stress files contain duplicated frames and do not represent all high-motion, high-bitrate, or HDR content. The built-in display is divided into four quadrants, each with its own window, player queue, and looper; each stream crosses 3 to 4 loop boundaries.
+- The [original isolation test](measurements/isolation-original.txt) and [proxy isolation test](measurements/isolation-economy.txt) add a single-stream pause check: while only stream #2 is paused, the other three advance by roughly 2 seconds over a 2-second interval.
+- The [occlusion test](measurements/occlusion.txt) covers the entire wallpaper with an opaque window above the desktop layer: CPU drops from 1.502% during playback to 0.027% when fully occluded, holding steady at 3.175 s for 3 consecutive seconds before resuming once uncovered.
+- These figures exclude `WindowServer`, system decode services, GPU, media engines, external display pipelines, and total system power. Hardware decode support was confirmed by codec capability rather than verified per session; timeline advancement does not guarantee zero dropped frames. Real multi-monitor comparisons are covered in the 0.2 benchmark.
 
-## 复现
+## Reproduction
 
-启动主应用，应用内置壁纸并关掉控制面板，在项目根目录执行
+Launch MistWall, apply the bundled wallpaper, close the control panel, and run from the repository root:
 
 ```sh
 source script/toolchain.sh
 xcrun swift script/measure.swift "$(pgrep -x MistWall)" 18
 ```
 
-退出其他动态壁纸应用和岚映，避免遮挡测试窗口。以下命令会在桌面层临时播放视频，测试结束自行退出。生成的测试文件与原始报告位于 `.build/`。
+Quit MistWall and any other dynamic wallpaper apps so test windows are not occluded. The following commands play temporary videos on the desktop layer and exit automatically; generated test media and raw reports are written under `.build/`:
 
 ```sh
 ./script/probe.sh cover 13
@@ -53,18 +55,18 @@ sample="/Applications/Dynamic Wallpaper.app/Contents/Resources/1_154884390000161
 ./script/stress.sh 35
 ```
 
-也可向 probe.sh 传入四个实际视频的绝对路径。四路测试最后单独暂停第二路，核实另外三路继续播放。
+You can also pass absolute paths to four real video files into `probe.sh`. At the end of a quad-stream run, stream #2 is paused individually to verify that the other three keep advancing.
 
-## 接入外屏后
+## External Display Checklist
 
-1. 确认系统设为扩展显示，逐屏分配不同视频，检查桌面图标点击、负坐标屏幕、不同缩放比例与旋转方向。
-2. 依次用不透明全屏窗口遮挡每块屏幕，核实只暂停被遮挡的一路。对比所有桌面可见、部分可见、全部遮挡时的 WindowServer、VTDecoderXPCService 和主进程资源。
-3. 改主屏、调整排列、拔下一台再接回、合盖或唤醒后，核对分配、暂停及比例。观察长时间循环与多次换片后的内存和能耗。
+1. Confirm extended desktop mode, assign distinct videos per display, and verify desktop icon clicks, negative-coordinate displays, mixed scale factors, and display rotations.
+2. Occlude each display in turn with an opaque fullscreen window and confirm only the covered stream pauses. Compare `WindowServer`, `VTDecoderXPCService`, and main-process metrics across all-visible, partially visible, and fully occluded states.
+3. Change the primary display, rearrange layout, unplug/replug a monitor, and test lid close/wake to verify assignment persistence, pause rules, and scaling. Observe memory and energy behavior across long loops and repeated clip switches.
 
-## 功能核对
+## Functional Verification
 
-Debug 和 Release 各通过 13 项 Swift Testing 测试，包括显示器重排与移除、暂停条件叠加、配置读写、缓存回收、输入失效、分辨率与帧率、音轨移除和旋转视频导出。自动化测试中的五屏拓扑由内屏加四个模拟外屏组成。
+Both Debug and Release builds passed all 13 Swift Testing cases (at v0.1), covering display rearrangement and removal, stacked pause reasons, configuration persistence, cache eviction, invalid inputs, resolution/frame-rate calculation, audio track stripping, and rotated video export. The automated five-display topology models the built-in display plus four simulated external displays.
 
-在本机原生面板完成导入、切换画面比例、单屏与全局暂停/继续、生成节能副本、切回原片和恢复内置样片。关闭面板后视频继续播放，重启可恢复分配。直接对应用自己的壁纸窗口间隔约 2 秒取两帧，分辨率均为 3456 × 2234，像素有可见变化。控制面板中的图片仅为预览，未启动第二路持续播放。
+On-device verification in the native control panel confirmed video import, scaling mode switching, per-display and global pause/resume, economy proxy export, switching back to originals, and restoring the bundled sample. Playback continues after closing the control panel, and assignments restore across restarts. Two captures of the app's own wallpaper window taken ~2 seconds apart both measured 3456 × 2234 with visible pixel changes. Control panel thumbnails are static previews and do not spawn a second continuous playback pipeline.
 
-菜单栏项的暂停、继续和打开面板已通过辅助功能操作，并用应用日志复核。状态图标中心的系统命中测试未能确认是本应用，因此没有执行鼠标点击。若菜单栏空间不足，可直接再次打开 MistWall.app 唤回面板。
+Menu bar actions (pause, resume, and show panel) were exercised via Accessibility and cross-checked in app logs. System hit-testing at the status icon center did not conclusively identify the app, so synthetic mouse clicks were skipped; if menu bar space is constrained, reopening `MistWall.app` brings the control panel back.

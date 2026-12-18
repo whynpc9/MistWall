@@ -1,48 +1,50 @@
-# 0.2 四外屏与五屏实测
+# 0.2 Four External Displays & Five-Display Benchmark
 
-2026-12-18，M4 Max，macOS 26.6.2，交流供电。系统使用扩展桌面，内屏为主屏。测试没有修改系统显示器配置、静态壁纸或视频文件。原始视频、静态图、屏幕硬件标识和个人配置均留在本机，不放进仓库或发布包。
+English | [简体中文](multi-display.zh-CN.md)
 
-## 排列与素材
+Measured on 2026-12-18 on Apple M4 Max, macOS 26.6.2, AC power, extended desktop with the built-in display as primary. Testing did not modify macOS display configuration, static wallpapers, or source video files. Personal source videos, static images, display hardware identifiers, and local settings remain strictly on-device and are excluded from the repository and release packages.
 
-| 面板编号 | 相对位置 | 系统逻辑坐标，左下角为原点 | 显示缓冲像素 | 视频源 | 节能副本 |
+## Display Layout & Media
+
+| Panel # | Relative Position | Logical Origin (Bottom-Left) | Backing Pixels | Source Video | Economy Proxy |
 | --- | --- | --- | --- | --- | --- |
-| 1 | 顶排右端，内屏 | (0, 0) | 3456 × 2234 | 3840 × 2160，60 fps | 1920 × 1080，20 fps |
-| 2 | 第 3 屏下方，GoBiggeR | (−3840, −1043) | 3840 × 2160 | 3840 × 2160，30 fps | 1920 × 1080，15 fps |
-| 3 | 顶排左二，DELL | (−3840, 37) | 3840 × 2160 | 2874 × 1616，30 fps | 1920 × 1078，15 fps |
-| 4 | 顶排左三，DELL | (−1920, 37) | 1920 × 1080 | 1920 × 1080，60 fps | 1920 × 1080，20 fps |
-| 5 | 顶排左端，DELL | (−5760, 37) | 1920 × 1080 | 1920 × 1080，约 30 fps | 1920 × 1080，约 15 fps |
+| 1 | Top right, Built-in | (0, 0) | 3456 × 2234 | 3840 × 2160, 60 fps | 1920 × 1080, 20 fps |
+| 2 | Below #3, GoBiggeR | (−3840, −1043) | 3840 × 2160 | 3840 × 2160, 30 fps | 1920 × 1080, 15 fps |
+| 3 | Top row, 2nd from left, DELL | (−3840, 37) | 3840 × 2160 | 2874 × 1616, 30 fps | 1920 × 1078, 15 fps |
+| 4 | Top row, 3rd from left, DELL | (−1920, 37) | 1920 × 1080 | 1920 × 1080, 60 fps | 1920 × 1080, 20 fps |
+| 5 | Top left, DELL | (−5760, 37) | 1920 × 1080 | 1920 × 1080, ~30 fps | 1920 × 1080, ~15 fps |
 
-四个外屏的逻辑尺寸均为 1920 × 1080。显示缓冲像素来自系统报告，不推断显示器面板的物理规格。五个静态图片名在指定目录中分别唯一匹配一个 MP4。将首帧按静态图宽高比居中裁剪、等尺寸缩小后，SSIM 为 0.845–0.994。此次匹配是本地一次性配置，日后依靠保存的关联恢复，不会每次启动扫描影片目录。
+All four external displays run at 1920 × 1080 logical points. Backing pixel dimensions are reported by macOS without inferring physical panel specs. Five static wallpaper names each uniquely matched an MP4 in the specified folder; center-cropped and downscaled to the static image aspect ratio, the first frames achieved SSIM scores of 0.845–0.994. Matching is a one-time local setup; subsequent launches restore saved bindings without rescanning video directories.
 
-## 性能口径
+## Performance Methodology & Results
 
-Release，关闭设置面板。每组启动后等待首帧并预热约 8 秒，随后每 10 秒取样。四路组保留内屏窗口并手动暂停该屏，其余四个真实屏幕播放。四、五路对照组暂时关闭遮挡自动暂停，避免日常窗口遮挡改变播放路数。五屏全部暂停组作为参考。已预先导出约 86 MiB 的五个 HEVC 副本，采样期间无转码。
+Release build with the control panel closed. Each run waited for the first frame and warmed up for ~8 seconds, followed by 10-second sampling intervals. The 4-display runs kept the built-in display window open but manually paused while all four external displays played. Automatic occlusion pause was temporarily disabled for the 4- and 5-display comparisons so everyday windows would not alter active stream counts. The all-paused 5-display run serves as a floor baseline. All five HEVC proxies (~86 MiB total) were exported beforehand so no transcoding occurred during sampling.
 
-主进程 CPU 为进程用户态与内核态时间增量之和除以经过时间。一个逻辑核心满载为 100%。物理内存采用采样末尾的 phys_footprint，单独记录的 RSS 与此口径不同。VT 列合计同机所有 VTDecoderXPCService 实例，WindowServer 负责整个桌面，均包含其他应用的活动。下表不能解释为整机能耗、GPU 占用或同原 Dynamic Wallpaper 应用的对比。
+Main process CPU equals `(user + system time delta) / elapsed time`, where 100% equals one logical core. Physical memory uses end-of-sample `phys_footprint` (distinct from RSS). The VT column sums all `VTDecoderXPCService` instances on the machine, and `WindowServer` handles the entire desktop, so both include activity from other apps. These numbers should not be interpreted as whole-system power draw, GPU utilization, or a direct comparison against Dynamic Wallpaper.
 
-| 场景 | 秒 | 主进程 CPU | 物理内存 | VT CPU | WindowServer CPU |
+| Scenario | Seconds | Main Process CPU | Physical Memory | VT CPU | WindowServer CPU |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| [所有屏幕暂停](measurements/displays/paused.txt) | 30.0 | 0.137% | 26.41 MiB | 0.00% | 26.48% |
-| [仅四块外屏 · 原片](measurements/displays/raw4.txt) | 80.0 | 7.965% | 39.38 MiB | 7.92% | 59.92% |
-| [仅四块外屏 · 副本](measurements/displays/eco4.txt) | 80.0 | 4.144% | 27.30 MiB | 3.74% | 37.83% |
-| [五屏 · 原片](measurements/displays/raw5.txt) | 80.0 | 11.430% | 47.14 MiB | 11.74% | 68.16% |
-| [五屏 · 副本](measurements/displays/eco5.txt) | 80.0 | 5.584% | 28.38 MiB | 4.88% | 63.25% |
-| [五屏 · 副本，恢复自动遮挡暂停](measurements/displays/daily.txt) | 50.0 | 4.866% | 29.42 MiB | 4.77% | 61.49% |
+| [All displays paused](measurements/displays/paused.txt) | 30.0 | 0.137% | 26.41 MiB | 0.00% | 26.48% |
+| [4 external displays only · Original](measurements/displays/raw4.txt) | 80.0 | 7.965% | 39.38 MiB | 7.92% | 59.92% |
+| [4 external displays only · Proxy](measurements/displays/eco4.txt) | 80.0 | 4.144% | 27.30 MiB | 3.74% | 37.83% |
+| [5 displays · Original](measurements/displays/raw5.txt) | 80.0 | 11.430% | 47.14 MiB | 11.74% | 68.16% |
+| [5 displays · Proxy](measurements/displays/eco5.txt) | 80.0 | 5.584% | 28.38 MiB | 4.88% | 63.25% |
+| [5 displays · Proxy + auto occlusion pause](measurements/displays/daily.txt) | 50.0 | 4.866% | 29.42 MiB | 4.77% | 61.49% |
 
-四块外屏的主进程 CPU 降幅约 48%，内屏也播放时约 51%。原片帧率是 30 或 60 fps，副本为 15 或 20 fps，体感流畅度和大屏锐度会有变化。全部暂停后的第二、第三个 10 秒区间主进程分别为 0.01% 和 0.00%。最后一组恢复遮挡暂停后，最初四路播放，随后另一路恢复，末段再次检测到遮挡。每组单次取样，期间电脑仍有其他任务，尤其 WindowServer 的区间波动明显。数值用于估算，不可推断播放无丢帧或整机耗电降幅。
+Main process CPU dropped by ~48% across the four external displays, and ~51% with the built-in display playing as well. Originals run at 30 or 60 fps whereas proxies run at 15 or 20 fps, so perceived motion smoothness and large-screen crispness trade off accordingly. In the all-paused run, the second and third 10-second intervals measured 0.01% and 0.00% main-process CPU. In the final run with occlusion pause re-enabled, four streams played initially, the fifth resumed mid-run, and occlusion paused a stream again near the end. Each row is a single sample on an active desktop where `WindowServer` fluctuates noticeably; treat these figures as practical estimates rather than guarantees of zero frame drops or whole-machine power savings.
 
-## 操作与重连
+## Interaction & Reconnection Verification
 
-- 实际五个壁纸窗口均在桌面层，窗口边界与系统坐标一致。图中点选第 3 屏，拖到第 4 屏，界面和磁盘均验证交换。再拖回后，五项关联和之前完全相同。
-- 菜单交换第 1、2 屏再换回，验证选中屏与视频对应。批量切换到副本后五项 useProxy 均为 true，切回后均为 false。识别时观察到五个临时编号窗口同时出现，随后自动消失。
-- 使用稳定硬件标识关联原来的 UUID 配置。三台相同型号的 Dell 分别报告不同序列号，便携显示器未提供序列号。无序列号时会用唯一型号作为辅助标识，若检测到重复则记录冲突并使用系统 UUID。无唯一标识的两台同型号设备若从不同时出现，软件不能保证区分。
-- 应用配置存储在用户 Application Support 目录下。断开显示器只释放其播放器和窗口，不删除绑定或缓存。交换时先对两个绑定原子写盘，视频和副本随播放器移动，缩放与手动暂停留在原屏。
+- All five wallpaper windows sit on the desktop level with frames matching macOS display coordinates. Clicking display #3 in the arrangement map and dragging it onto #4 verified the swap both in the UI and on disk; dragging it back restored the exact prior five-display bindings.
+- Swapping displays #1 and #2 via the menu and swapping back verified display-to-video mapping. Batch switching to proxies set `useProxy = true` on all five bindings, and switching back reset all five to `false`. Triggering **Identify** displayed five temporary numbered HUD badges simultaneously and dismissed them automatically.
+- Stable hardware identifiers migrate and link legacy UUID bindings. The three identical Dell models each reported distinct serial numbers, while the portable display reported none; when a serial number is absent, a unique model ID serves as fallback, and collisions fall back to the system UUID with a conflict logged. Two identical displays lacking unique identifiers that are never connected simultaneously cannot be disambiguated by software alone.
+- Settings are stored under the user's Application Support directory. Disconnecting a display releases only its player and window without deleting bindings or cached proxies. Swaps persist both bindings atomically to disk, moving videos and proxies with the player while keeping scaling mode and manual pause state anchored to the display.
 
-[实机集成用例](measurements/displays/reconciliation.txt)使用当前五屏和五个本地文件，逐路校验窗口边界、播放时钟推进、屏幕编号出现和消失、交换时播放器对象复用、暂停和缩放保留、缓存归属、断开单屏和全部外屏后的恢复、重新加载保存配置、批量切换副本及原片。移除和接回屏幕通过向应用注入不同的显示器集合完成，所有显示输出一直连接，未实测物理拔插、扩展坞重置或系统重新分配硬件标识。
+The [live integration test](measurements/displays/reconciliation.txt) ran against these five connected displays and five local files, verifying per-display window bounds, playback clock progression, identify badge appearance/dismissal, player instance reuse on swap, pause/scaling preservation, cache ownership, recovery after disconnecting one or all external displays, reloading saved settings, and batch toggling between proxies and originals. Display disconnection and reconnection were exercised by injecting modified display sets into the app while physical cables remained attached; physical hot-plugging, dock resets, and OS-level hardware ID reassignment were not tested directly.
 
-## 复测
+## Re-Running Benchmarks
 
-先启动应用、关闭控制面板，按目标选择原片或副本并设置暂停条件。两个采样器分别记录主进程和系统 CPU，输出原始文本。不收集桌面内容。
+Launch MistWall, close the control panel, select originals or proxies, and configure pause options as desired. Both samplers log main-process and system CPU to plain text without capturing desktop content:
 
 ```sh
 source script/toolchain.sh
@@ -51,7 +53,7 @@ python3 script/measure_displays.py 80
 wait
 ```
 
-正常的 `xcrun swift test` 会跳过下述实机用例。接入至少两块屏幕、各屏均已设置本地视频后，退出岚映再运行。测试会短暂打开真实桌面窗口、显示编号和交换视频。只修改临时配置，使用临时副本，不更改系统显示器设置。
+Standard `xcrun swift test` skips the live multi-display test below. With at least two displays connected and local videos assigned to each, quit MistWall and run the following. The test briefly opens real desktop windows, flashes display numbers, and swaps videos using temporary settings and temporary proxies without changing system display settings:
 
 ```sh
 source script/toolchain.sh
