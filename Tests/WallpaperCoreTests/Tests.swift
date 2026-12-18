@@ -14,6 +14,15 @@ import Testing
     #expect(policy.reason(paused: false, visible: true) == .power)
     policy.pauseOnLowPower = false
     #expect(policy.reason(paused: false, visible: true) == nil)
+    policy.onBattery = true
+    #expect(policy.reason(paused: false, visible: true) == nil)
+    policy.pauseOnBattery = true
+    #expect(policy.reason(paused: false, visible: true) == .battery)
+    policy.pauseOnLowPower = true
+    #expect(policy.reason(paused: false, visible: true) == .battery)
+    policy.pauseOnBattery = false
+    #expect(policy.reason(paused: false, visible: true) == .power)
+    policy.pauseOnLowPower = false
     policy.overheating = true
     #expect(policy.reason(paused: false, visible: true) == .thermal)
     policy.sleeping = true
@@ -182,4 +191,99 @@ private let demo = URL(filePath: #filePath).deletingLastPathComponent().deleting
     let both = ["uuid", "uuid"]
     let key = Monitor.uniqueKey("uuid", among: both, display: 3)
     #expect(Monitor.uniqueKey("uuid", among: ["uuid"], display: 3, knownKeys: [key]) == key)
+}
+
+@Test func windowOcclusionDetectsMaximizedTiledAndSecondaryMenuBars() {
+    let displays = [
+        // Primary Retina with 33pt menu bar excluded from visibleFrame
+        WindowOcclusion.DisplayArea(
+            id: "main",
+            frame: CGRect(x: 0, y: 0, width: 1728, height: 1117),
+            visibleFrame: CGRect(x: 0, y: 0, width: 1728, height: 1084)
+        ),
+        // Secondary display whose visibleFrame still includes the 30pt menu bar
+        WindowOcclusion.DisplayArea(
+            id: "ext-max",
+            frame: CGRect(x: -3840, y: 37, width: 1920, height: 1080),
+            visibleFrame: CGRect(x: -3840, y: 37, width: 1920, height: 1080)
+        ),
+        // Secondary display covered by two tiled windows
+        WindowOcclusion.DisplayArea(
+            id: "ext-tiled",
+            frame: CGRect(x: -1920, y: 37, width: 1920, height: 1080),
+            visibleFrame: CGRect(x: -1920, y: 37, width: 1920, height: 1080)
+        ),
+        // Secondary display only partially covered
+        WindowOcclusion.DisplayArea(
+            id: "ext-partial",
+            frame: CGRect(x: -3840, y: -1043, width: 1920, height: 1080),
+            visibleFrame: CGRect(x: -3840, y: -1043, width: 1920, height: 1080)
+        )
+    ]
+    let menuBarLevel = Int(CGWindowLevelForKey(.mainMenuWindow))
+    let windows: [WindowOcclusion.WindowRect] = [
+        // Menu bars on secondary displays (CG y=0..30)
+        .init(bounds: CGRect(x: -3840, y: 0, width: 1920, height: 30), layer: menuBarLevel, alpha: 1, ownerPID: 10),
+        .init(bounds: CGRect(x: -1920, y: 0, width: 1920, height: 30), layer: menuBarLevel, alpha: 1, ownerPID: 10),
+        // Maximized window on main below 33pt menu bar
+        .init(bounds: CGRect(x: 0, y: 33, width: 1728, height: 1084), layer: 0, alpha: 1, ownerPID: 100),
+        // Maximized window on ext-max below 30pt menu bar
+        .init(bounds: CGRect(x: -3840, y: 30, width: 1920, height: 1050), layer: 0, alpha: 1, ownerPID: 101),
+        // Two tiled windows on ext-tiled
+        .init(bounds: CGRect(x: -1920, y: 30, width: 960, height: 1050), layer: 0, alpha: 1, ownerPID: 102),
+        .init(bounds: CGRect(x: -960, y: 30, width: 960, height: 1050), layer: 0, alpha: 1, ownerPID: 103),
+        // Partial window on ext-partial (~70%) plus a transparent overlay and own-PID window that must be ignored
+        .init(bounds: CGRect(x: -3500, y: 1180, width: 1400, height: 900), layer: 0, alpha: 1, ownerPID: 104),
+        .init(bounds: CGRect(x: -3840, y: 1080, width: 1920, height: 1080), layer: 0, alpha: 0.5, ownerPID: 105),
+        .init(bounds: CGRect(x: -3840, y: 1080, width: 1920, height: 1080), layer: 0, alpha: 1, ownerPID: 999)
+    ]
+    let occluded = WindowOcclusion.occludedDisplays(
+        displays: displays, primaryHeight: 1117, windows: windows, ignoringPID: 999
+    )
+    #expect(occluded == ["main", "ext-max", "ext-tiled"])
+}
+
+@Test func settingsPauseOnBatteryDecodesLegacyAndRoundTrips() throws {
+    let legacy = Data(#"{"assignments":{},"allPaused":false,"pauseWhenCovered":true,"pauseOnLowPower":true}"#.utf8)
+    var decoded = try JSONDecoder().decode(Settings.self, from: legacy)
+    #expect(decoded.pauseOnBattery == false)
+    decoded.pauseOnBattery = true
+    let roundTripped = try JSONDecoder().decode(Settings.self, from: JSONEncoder().encode(decoded))
+    #expect(roundTripped.pauseOnBattery == true)
+}
+
+@Test @MainActor func pausedPlayerHibernatesAndWakesCleanly() async throws {
+    let movie = try await Movie(url: demo)
+    let player = DesktopPlayer(movie: movie, frame: CGRect(x: 0, y: 0, width: 320, height: 180), sizing: .fill)
+    defer { player.stop() }
+    player.hibernationDelay = .milliseconds(250)
+    var policy = PlaybackPolicy()
+    policy.pauseWhenCovered = false
+    player.configure(policy, paused: false)
+    for _ in 0..<80 where !player.ready {
+        try await Task.sleep(for: .milliseconds(50))
+    }
+    try #require(player.ready)
+    player.configure(policy, paused: true)
+    #expect(player.reason == .user)
+    for _ in 0..<40 where !player.isHibernated {
+        try await Task.sleep(for: .milliseconds(50))
+    }
+    #expect(player.isHibernated)
+    #expect(player.ready)
+    #expect(!player.playing)
+
+    player.configure(policy, paused: false)
+    #expect(player.reason == nil)
+    for _ in 0..<80 where player.isHibernated || !player.playing {
+        try await Task.sleep(for: .milliseconds(50))
+    }
+    #expect(!player.isHibernated)
+    #expect(player.playing)
+
+    policy.pauseWhenCovered = true
+    player.configure(policy, paused: false)
+    player.setOccluded(true)
+    #expect(!player.visible)
+    #expect(player.reason == .covered)
 }

@@ -7,7 +7,7 @@ let accent = Color(red: 0.09, green: 0.51, blue: 0.53)
 
 struct ControlPanel: View {
     static func size(multiple: Bool) -> CGSize {
-        multiple ? CGSize(width: 958, height: 678) : CGSize(width: 792, height: 536)
+        multiple ? CGSize(width: 958, height: 704) : CGSize(width: 792, height: 558)
     }
     private var multiple: Bool { model.slots.count > 1 }
     let onModeChange: (Bool) -> Void
@@ -88,23 +88,33 @@ struct ControlPanel: View {
             if let error = model.fileError {
                 Text(error).font(.caption).foregroundStyle(.red).padding(.horizontal, 18)
             }
-            VStack(spacing: 14) {
-                if multiple && model.slots.contains(where: { $0.assignment?.proxy != nil }) {
+            VStack(spacing: 12) {
+                if multiple && (model.slots.contains(where: { $0.assignment?.proxy != nil }) || !model.economyCandidates().isEmpty) {
                     Menu {
+                        let candidates = model.economyCandidates().count
+                        if candidates > 0 {
+                            Button {
+                                model.enableEconomyForAll()
+                            } label: {
+                                Text("全部启用节能副本（\(candidates) 屏）")
+                            }
+                        }
                         ForEach([true, false], id: \.self) { useCopy in
                             let count = model.switchable(toEconomy: useCopy).count
                             Button {
                                 model.switchCachedMovies(toEconomy: useCopy)
                             } label: {
-                                Text((useCopy ? "使用已有节能副本" : "切回原片") + "（\(count) 屏）")
+                                Text((useCopy ? "仅切换已有副本" : "切回原片") + "（\(count) 屏）")
                             }.disabled(count == 0)
                         }
                     } label: {
                         Label("批量切换画质", systemImage: "rectangle.on.rectangle")
                     }
-                    .tint(.primary).help("只切换已生成副本的显示器，不会重新转码")
+                    .tint(.primary).help("批量切换或按顺序为高负载屏幕生成并启用节能副本")
                 }
-                policy("完全遮挡时暂停", \.pauseWhenCovered)
+                policy("被窗口遮挡时暂停", \.pauseWhenCovered)
+                    .help("全屏或最大化窗口遮挡桌面时自动暂停，并延迟释放解码缓存")
+                policy("使用电池时暂停", \.pauseOnBattery)
                 policy("低电量模式时暂停", \.pauseOnLowPower)
                 Divider()
                 HStack {

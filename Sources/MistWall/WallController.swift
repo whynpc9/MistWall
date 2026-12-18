@@ -1,7 +1,14 @@
 import AppKit
+import IOKit.ps
 import Observation
 import OSLog
 import WallpaperCore
+
+private func powerSourceCallback(_ context: UnsafeMutableRawPointer?) {
+    guard let context else { return }
+    let controller = Unmanaged<WallController>.fromOpaque(context).takeUnretainedValue()
+    Task { @MainActor in controller.powerSourceDidChange() }
+}
 
 @MainActor @Observable final class WallController: NSObject {
     private(set) var slots: [DisplaySlot] = []
@@ -12,6 +19,9 @@ import WallpaperCore
     @ObservationIgnored private var policy = PlaybackPolicy()
     @ObservationIgnored private let files: SettingsFiles
     @ObservationIgnored private var reconcile: Task<Void, Never>?
+    @ObservationIgnored private var batchEconomy: Task<Void, Never>?
+    @ObservationIgnored private var occlusionTimer: Timer?
+    @ObservationIgnored private var powerSource: CFRunLoopSource?
     private let log = Logger(subsystem: "local.MistWall", category: "Screens")
 
     var selected: DisplaySlot? { slots.first { $0.id == selection } ?? slots.first }
@@ -39,8 +49,18 @@ import WallpaperCore
                      NSWorkspace.willSleepNotification, NSWorkspace.didWakeNotification] {
             NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(workspace(_:)), name: name, object: nil)
         }
+        for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.didHideApplicationNotification,
+                     NSWorkspace.didUnhideApplicationNotification, NSWorkspace.didLaunchApplicationNotification,
+                     NSWorkspace.didTerminateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(windowsChanged), name: name, object: nil)
+        }
         for name in ["com.apple.screenIsLocked", "com.apple.screenIsUnlocked"] {
             DistributedNotificationCenter.default().addObserver(self, selector: #selector(lock(_:)), name: .init(name), object: nil)
+        }
+        let pointer = Unmanaged.passUnretained(self).toOpaque()
+        if let source = IOPSNotificationCreateRunLoopSource(powerSourceCallback, pointer)?.takeRetainedValue() {
+            CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+            powerSource = source
         }
         powerChanged()
         updateScreens()
@@ -49,6 +69,14 @@ import WallpaperCore
     func stop() {
         identifiers.hide()
         reconcile?.cancel()
+        batchEconomy?.cancel()
+        batchEconomy = nil
+        occlusionTimer?.invalidate()
+        occlusionTimer = nil
+        if let powerSource {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), powerSource, .commonModes)
+            self.powerSource = nil
+        }
         NotificationCenter.default.removeObserver(self)
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         DistributedNotificationCenter.default().removeObserver(self)
@@ -86,12 +114,14 @@ import WallpaperCore
                 guard let self, self.settings.assignments[monitor.id] != assignment else { return }
                 self.settings.assignments[monitor.id] = assignment
                 self.save()
+                self.updateOcclusionMonitor()
             }
             slot.apply(policy)
             if let saved = settings.assignments[monitor.id] { slot.restore(saved) }
             return slot
         }
         selection = selected?.id
+        updateOcclusionMonitor()
         log.info("Connected screens: \(self.slots.count, privacy: .public)")
     }
 
@@ -111,6 +141,36 @@ import WallpaperCore
 
     func switchCachedMovies(toEconomy enabled: Bool) {
         for slot in switchable(toEconomy: enabled) { slot.useEconomy(enabled) }
+    }
+
+    /// Displays that benefit from economy copies (either already generated or needing generation).
+    func economyCandidates() -> [DisplaySlot] {
+        slots.filter { slot in
+            guard let item = slot.assignment, slot.canTransfer, !item.useProxy else { return false }
+            return item.proxy != nil || slot.info?.needsProxy == true
+        }
+    }
+
+    /// Enables existing proxies immediately, then generates missing proxies serially (one encoder at a time).
+    func enableEconomyForAll() {
+        batchEconomy?.cancel()
+        switchCachedMovies(toEconomy: true)
+        let pending = slots.filter { slot in
+            guard let item = slot.assignment, slot.canTransfer else { return false }
+            return item.proxy == nil && slot.info?.needsProxy == true
+        }
+        guard !pending.isEmpty else { return }
+        batchEconomy = Task { [weak self] in
+            for slot in pending {
+                guard let self, !Task.isCancelled else { return }
+                guard self.slots.contains(where: { $0 === slot }),
+                      slot.assignment?.proxy == nil, slot.canTransfer else { continue }
+                slot.useEconomy(true)
+                while !Task.isCancelled && (slot.progress != nil || slot.loading) {
+                    do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+                }
+            }
+        }
     }
 
     func canSwap(_ a: DisplaySlot, _ b: DisplaySlot) -> Bool {
@@ -140,7 +200,20 @@ import WallpaperCore
         return true
     }
 
+    func powerSourceDidChange() {
+        powerChanged()
+    }
+
+    static func isOnBatteryPower() -> Bool {
+        guard let snapshot = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let type = IOPSGetProvidingPowerSourceType(snapshot)?.takeRetainedValue() as String? else {
+            return false
+        }
+        return type == kIOPSBatteryPowerValue
+    }
+
     @objc private func powerChanged() {
+        policy.onBattery = Self.isOnBatteryPower()
         policy.lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         let thermal = ProcessInfo.processInfo.thermalState
         policy.overheating = thermal == .serious || thermal == .critical
@@ -160,6 +233,10 @@ import WallpaperCore
         powerChanged()
     }
 
+    @objc private func windowsChanged() {
+        checkWindowOcclusion()
+    }
+
     @objc private func lock(_ note: Notification) {
         policy.locked = note.name.rawValue == "com.apple.screenIsLocked"
         refresh()
@@ -173,9 +250,59 @@ import WallpaperCore
 
     private func refresh() {
         policy.allPaused = settings.allPaused
+        policy.pauseOnBattery = settings.pauseOnBattery
         policy.pauseOnLowPower = settings.pauseOnLowPower
         policy.pauseWhenCovered = settings.pauseWhenCovered
         slots.forEach { $0.apply(policy) }
+        updateOcclusionMonitor()
+    }
+
+    private var shouldMonitorOcclusion: Bool {
+        guard settings.pauseWhenCovered, !settings.allPaused,
+              !policy.sleeping, !policy.locked, !policy.inactive, !policy.overheating,
+              !(policy.onBattery && settings.pauseOnBattery),
+              !(policy.lowPower && settings.pauseOnLowPower) else { return false }
+        return slots.contains { $0.assignment != nil && $0.assignment?.paused != true }
+    }
+
+    private func updateOcclusionMonitor() {
+        guard shouldMonitorOcclusion else {
+            occlusionTimer?.invalidate()
+            occlusionTimer = nil
+            if !settings.pauseWhenCovered {
+                slots.forEach { $0.setOccluded(false) }
+            }
+            return
+        }
+        checkWindowOcclusion()
+        if occlusionTimer == nil {
+            let timer = Timer(timeInterval: 2.0, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.checkWindowOcclusion() }
+            }
+            timer.tolerance = 0.5
+            RunLoop.main.add(timer, forMode: .common)
+            occlusionTimer = timer
+        }
+    }
+
+    private func checkWindowOcclusion() {
+        guard settings.pauseWhenCovered, !slots.isEmpty else { return }
+        let primaryHeight = slots.first(where: { $0.monitor.isMain })?.monitor.frame.height
+            ?? NSScreen.screens.first?.frame.height
+            ?? 0
+        guard primaryHeight > 0 else { return }
+        let displays = slots.map {
+            WindowOcclusion.DisplayArea(id: $0.id, frame: $0.monitor.frame, visibleFrame: $0.monitor.visibleFrame)
+        }
+        let occluded = WindowOcclusion.occludedDisplays(
+            displays: displays,
+            primaryHeight: primaryHeight,
+            windows: WindowOcclusion.currentOnScreenWindows(),
+            ignoringPID: ProcessInfo.processInfo.processIdentifier
+        )
+        for slot in slots {
+            slot.setOccluded(occluded.contains(slot.id))
+        }
     }
 
     private func save() {

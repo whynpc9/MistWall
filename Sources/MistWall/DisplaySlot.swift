@@ -24,6 +24,7 @@ import WallpaperCore
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var timeout: Task<Void, Never>?
     @ObservationIgnored private var policy = PlaybackPolicy()
+    @ObservationIgnored private var occluded = false
 
     init(monitor: Monitor, files: SettingsFiles) {
         self.id = monitor.id
@@ -42,6 +43,13 @@ import WallpaperCore
         player?.configure(policy, paused: assignment?.paused ?? false)
         // Avoid starting a new player during an intervening global pause.
         pending?.configure(policy, paused: assignment?.paused ?? false)
+    }
+
+    func setOccluded(_ occluded: Bool) {
+        guard self.occluded != occluded else { return }
+        self.occluded = occluded
+        player?.setOccluded(occluded)
+        pending?.setOccluded(occluded)
     }
 
     var canTransfer: Bool { !loading && progress == nil && (assignment == nil || player != nil) }
@@ -74,6 +82,7 @@ import WallpaperCore
         guard let player, let assignment else { return }
         player.update(frame: monitor.frame)
         player.setSizing(assignment.sizing)
+        player.setOccluded(occluded)
         player.onReason = { [weak self] in self?.reason = $0 }
         player.onFailure = { [weak self, weak player] in
             guard let self, let player, self.player === player else { return }
@@ -194,6 +203,7 @@ import WallpaperCore
     private func install(_ movie: Movie, _ next: Assignment) {
         let candidate = DesktopPlayer(movie: movie, frame: monitor.frame, sizing: next.sizing)
         pending = candidate
+        candidate.setOccluded(occluded)
         candidate.configure(policy, paused: next.paused)
         candidate.onReady = { [weak self, weak candidate] in
             guard let self, let candidate, self.pending === candidate else { return }

@@ -41,10 +41,34 @@ struct Settings: Equatable, Codable {
     var assignments: [String: Assignment] = [:]
     var pauseWhenCovered = true
     var pauseOnLowPower = true
+    var pauseOnBattery = false
     var allPaused = false
     // Maps hardware identities to the original assignment keys, including v0.1 UUIDs.
     var screenKeys: [String: String]?
     var ambiguousHardware: Set<String>?
+
+    init(assignments: [String: Assignment] = [:], pauseWhenCovered: Bool = true,
+         pauseOnLowPower: Bool = true, pauseOnBattery: Bool = false, allPaused: Bool = false,
+         screenKeys: [String: String]? = nil, ambiguousHardware: Set<String>? = nil) {
+        self.assignments = assignments
+        self.pauseWhenCovered = pauseWhenCovered
+        self.pauseOnLowPower = pauseOnLowPower
+        self.pauseOnBattery = pauseOnBattery
+        self.allPaused = allPaused
+        self.screenKeys = screenKeys
+        self.ambiguousHardware = ambiguousHardware
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        assignments = try c.decodeIfPresent([String: Assignment].self, forKey: .assignments) ?? [:]
+        pauseWhenCovered = try c.decodeIfPresent(Bool.self, forKey: .pauseWhenCovered) ?? true
+        pauseOnLowPower = try c.decodeIfPresent(Bool.self, forKey: .pauseOnLowPower) ?? true
+        pauseOnBattery = try c.decodeIfPresent(Bool.self, forKey: .pauseOnBattery) ?? false
+        allPaused = try c.decodeIfPresent(Bool.self, forKey: .allPaused) ?? false
+        screenKeys = try c.decodeIfPresent([String: String].self, forKey: .screenKeys)
+        ambiguousHardware = try c.decodeIfPresent(Set<String>.self, forKey: .ambiguousHardware)
+    }
 
     mutating func bind(_ screens: [Monitor]) -> [Monitor] {
         var bindings = screenKeys ?? [:]
@@ -131,10 +155,23 @@ struct Monitor: Identifiable, Equatable {
     var id: String
     let name: String
     let frame: CGRect
+    let visibleFrame: CGRect
     let pixels: CGSize
     let builtIn: Bool
     var hardwareID: String?
     var isMain = false
+
+    init(id: String, name: String, frame: CGRect, visibleFrame: CGRect? = nil, pixels: CGSize,
+         builtIn: Bool, hardwareID: String? = nil, isMain: Bool = false) {
+        self.id = id
+        self.name = name
+        self.frame = frame
+        self.visibleFrame = visibleFrame ?? frame
+        self.pixels = pixels
+        self.builtIn = builtIn
+        self.hardwareID = hardwareID
+        self.isMain = isMain
+    }
 
     static func hardwareKey(vendor: UInt32, model: UInt32, serial: UInt32) -> String? {
         guard vendor != 0, model != 0 else { return nil }
@@ -157,8 +194,8 @@ struct Monitor: Identifiable, Equatable {
             let hardware = hardwareKey(vendor: CGDisplayVendorNumber(id), model: CGDisplayModelNumber(id),
                                        serial: CGDisplaySerialNumber(id))
             return Monitor(id: uniqueKey(keys[i], among: keys, display: id, knownKeys: knownKeys),
-                           name: screen.localizedName, frame: screen.frame, pixels: size,
-                           builtIn: CGDisplayIsBuiltin(id) != 0, hardwareID: hardware,
+                           name: screen.localizedName, frame: screen.frame, visibleFrame: screen.visibleFrame,
+                           pixels: size, builtIn: CGDisplayIsBuiltin(id) != 0, hardwareID: hardware,
                            isMain: CGDisplayIsMain(id) != 0)
         }
     }
