@@ -1,0 +1,2 @@
+Checked 5 display frames, playback clocks, transfer, detach/return and restoration
+✔ Test connectedPlaybackAndReconciliation() passed after 6.741 seconds.

@@ -1,0 +1,10 @@
+pid=42090 mode=economy frame=(0.0, 0.0, 1728.0, 1117.0) sources=1
+clip=0 size=(1920.0, 1080.0) codec=HEVC fps=20.0 hwSupport=true seconds=10.0
+ready=[true] visible=[true] playing=[true]
+playing elapsed=31.04 cpu=1.496% footprint=16.6MiB
+positions=[2.008777125] -> [3.052393582] loops=[3]
+paused elapsed=5.04 cpu=0.022% footprint=16.6MiB
+positions=[3.053190957] -> [3.053190957] loops=[3]
+resumed elapsed=2.11 cpu=1.375% footprint=16.5MiB
+positions=[3.654654123] -> [5.762073123] loops=[3]
+DONE

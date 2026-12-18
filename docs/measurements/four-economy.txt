@@ -1,0 +1,13 @@
+pid=42637 mode=economy frame=(0.0, 0.0, 1728.0, 1117.0) sources=4
+clip=0 size=(1920.0, 1080.0) codec=HEVC fps=20.0 hwSupport=true seconds=8.0
+clip=1 size=(1920.0, 1080.0) codec=HEVC fps=20.0 hwSupport=true seconds=9.0
+clip=2 size=(1920.0, 1080.0) codec=HEVC fps=20.0 hwSupport=true seconds=10.0
+clip=3 size=(1920.0, 1080.0) codec=HEVC fps=20.0 hwSupport=true seconds=11.0
+ready=[true, true, true, true] visible=[true, true, true, true] playing=[true, true, true, true]
+playing elapsed=35.02 cpu=5.017% footprint=23.0MiB
+positions=[4.855394667, 4.08440875, 3.161105708, 2.094139666] -> [7.871518667, 3.100532582, 8.177229374, 4.110262833] loops=[4, 4, 3, 3]
+paused elapsed=5.00 cpu=0.025% footprint=23.9MiB
+positions=[7.8722, 3.101251957, 8.17793829, 4.111411291] -> [7.8722, 3.101251957, 8.17793829, 4.111411291] loops=[4, 4, 3, 3]
+resumed elapsed=2.02 cpu=4.372% footprint=23.0MiB
+positions=[0.500563333, 3.733377457, 8.808945498, 4.742280916] -> [2.523929958, 5.756743624, 0.832311122, 6.765645499] loops=[5, 4, 4, 3]
+DONE

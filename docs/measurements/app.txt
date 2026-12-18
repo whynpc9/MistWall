@@ -1,0 +1,20 @@
+start pid=43152 footprint=46.81 MiB
+ 10.0s CPU= 1.70% footprint=46.36 MiB
+ 20.0s CPU= 1.88% footprint=46.22 MiB
+ 30.0s CPU= 1.88% footprint=46.08 MiB
+ 40.0s CPU= 1.86% footprint=46.25 MiB
+ 50.0s CPU= 1.84% footprint=43.38 MiB
+ 60.0s CPU= 1.78% footprint=43.70 MiB
+ 70.0s CPU= 1.67% footprint=42.99 MiB
+ 80.0s CPU= 1.78% footprint=43.17 MiB
+ 90.0s CPU= 1.78% footprint=43.13 MiB
+100.0s CPU= 1.80% footprint=43.28 MiB
+110.0s CPU= 1.79% footprint=43.34 MiB
+120.0s CPU= 1.81% footprint=43.89 MiB
+130.0s CPU= 1.71% footprint=42.95 MiB
+140.1s CPU= 1.83% footprint=43.00 MiB
+150.1s CPU= 1.87% footprint=42.92 MiB
+160.1s CPU= 1.75% footprint=43.22 MiB
+170.1s CPU= 1.82% footprint=43.44 MiB
+180.1s CPU= 1.74% footprint=43.63 MiB
+average CPU=1.794% interrupt wakeups/s=60.71 disk writes=0.00 KiB

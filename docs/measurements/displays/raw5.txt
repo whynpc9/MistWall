@@ -1,0 +1,23 @@
+First frames = 5, started playing = 5
+
+start footprint=47.86 MiB
+ 10.0s CPU=11.90% footprint=47.39 MiB
+ 20.0s CPU=12.23% footprint=48.58 MiB
+ 30.0s CPU=11.06% footprint=48.77 MiB
+ 40.0s CPU=11.34% footprint=46.75 MiB
+ 50.0s CPU=11.15% footprint=49.67 MiB
+ 60.0s CPU=11.24% footprint=47.70 MiB
+ 70.0s CPU=11.13% footprint=47.19 MiB
+ 80.0s CPU=11.39% footprint=47.14 MiB
+average CPU=11.430% interrupt wakeups/s=77.84 disk writes=0.00 KiB
+
+seconds   app%    VT-all%    WindowServer%   app-RSS-MiB
+  10.1      11.83      12.13      84.28        109.4
+  20.1      12.22      11.93      85.37        111.7
+  30.2      11.04      11.54      67.06        108.2
+  40.2      11.33      11.83      60.74        107.0
+  50.3      11.14      11.24      66.04        108.5
+  60.3      11.23      11.73      61.24        108.1
+  70.4      11.14      11.44      63.07        107.3
+  80.1      11.49      12.11      57.04        109.1
+mean CPU MistWall=11.43% VTDecoderXPCService=11.74% WindowServer=68.16%

@@ -1,0 +1,10 @@
+pid=41871 mode=original frame=(0.0, 0.0, 1728.0, 1117.0) sources=1
+clip=0 size=(1920.0, 1080.0) codec=H.264 fps=60.0 hwSupport=true seconds=10.0
+ready=[true] visible=[true] playing=[true]
+playing elapsed=31.03 cpu=2.919% footprint=14.8MiB
+positions=[2.083417125] -> [3.119239625] loops=[3]
+paused elapsed=5.02 cpu=0.017% footprint=14.6MiB
+positions=[3.119919792] -> [3.119919792] loops=[3]
+resumed elapsed=2.13 cpu=2.617% footprint=14.8MiB
+positions=[3.757747542] -> [5.888658708] loops=[3]
+DONE
