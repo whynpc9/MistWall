@@ -28,7 +28,7 @@ When two or more displays are connected, the top of the panel renders a proporti
 
 ## Build, Test & Standardized Peer Benchmarking
 
-Requires Xcode 26.2 or a compatible newer release (scripts do not alter global `xcode-select`):
+Use Xcode 26.2 or a compatible newer release. Release packaging has been verified on macOS 26.6.2 with Xcode 26.2 and macOS 27.0.1 with Xcode 27.3. The scripts leave the global `xcode-select` setting unchanged.
 
 ```sh
 # Build the Release app bundle and run verification (automatically extracts Metadata.appintents)

@@ -742,7 +742,7 @@ struct SettingsFiles {
         jobs[key] = job
         jobsByID[id] = job
 
-        let task = Task<UUID, Error> { @MainActor [weak self] in
+        let task = Task<UUID, Error> { @MainActor [weak self, job] in
             defer {
                 if self?.jobs[key] === job {
                     self?.jobs.removeValue(forKey: key)

@@ -27,7 +27,7 @@
 
 ## 构建、测试与标准化性能横评
 
-使用 Xcode 26.2 或兼容新版本（脚本不修改全局 `xcode-select`）：
+使用 Xcode 26.2 或兼容的新版本。已在 macOS 26.6.2（Xcode 26.2）和 macOS 27.0.1（Xcode 27.3）上验证 Release 打包。脚本不修改全局 `xcode-select` 设置。
 
 ```sh
 # 打包 Release 应用并启动校验（自动提取打包 Metadata.appintents）

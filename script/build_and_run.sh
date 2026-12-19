@@ -60,19 +60,21 @@ with open(os.path.join(out_dir, "ofm.json"), "w") as fp: json.dump(ofm, fp)
 with open(os.path.join(out_dir, "sources.txt"), "w") as fp: fp.write("\n".join(files) + "\n")
 with open(os.path.join(out_dir, "consts.txt"), "w") as fp: fp.write("\n".join(consts) + "\n")
 PY
-sdk_root="$(xcrun --show-sdk-path)"
+sdk_root="$(xcrun --sdk macosx --show-sdk-path)"
 toolchain_dir="$(xcode-select -p)/Toolchains/XcodeDefault.xctoolchain"
 xcode_build_ver="$(xcodebuild -version | awk '/Build version/{print $3}')"
 swift_sources=()
 while IFS= read -r src_file; do
   swift_sources+=("$src_file")
 done < "$intents_tmp/sources.txt"
+# SwiftPM places modules in Modules/ with Xcode 26 and beside the binary with Xcode 27.
 xcrun swiftc -typecheck "${swift_sources[@]}" \
   -module-name "$name" \
   -sdk "$sdk_root" \
   -target arm64-apple-macos26.0 \
   -swift-version 6 \
   -I "$bin_dir/Modules" \
+  -I "$bin_dir" \
   -emit-const-values \
   -output-file-map "$intents_tmp/ofm.json" \
   -Xfrontend -const-gather-protocols-file -Xfrontend "$intents_tmp/protocols.json"
