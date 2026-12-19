@@ -2,11 +2,19 @@
 
 [English](README.md) | 简体中文
 
+[官网](https://whynpc9.github.io/MistWall/?lang=zh) · [下载最新版 DMG](https://github.com/whynpc9/MistWall/releases/latest) · [发布流程](docs/releasing.md)
+
+适用于 Apple Silicon 和 macOS 26 及以上版本。打开 DMG 后将岚映拖入「应用程序」。当前版本采用临时签名，未经 Apple 公证，首次打开时可能被 macOS 拦截。
+
 为 Apple Silicon（实测 M4 Max）制作的可测、可控低开销本地视频壁纸应用。Swift 6、AppKit、SwiftUI、AVFoundation、AppIntents，部署目标为 macOS 26，原生 arm64，MIT 许可证。运行时不依赖 FFmpeg，无联网目录、账号或常驻特权辅助进程。
 
 界面默认跟随 macOS 的语言偏好。点击侧栏底部的齿轮，在**设置 → 语言**中选择**跟随系统**、**简体中文**或 **English**。切换即时生效，重启后保留选择。快捷指令、专注模式和系统控件使用 macOS 指定的语言。
 
-![单屏模式](docs/panel.png)
+![岚映五屏模拟布局，四块屏幕播放中，一块已暂停](docs/panel.zh-CN.png)
+
+*当前原生控制面板，使用模拟的五屏布局和示例视频。*
+
+[五屏实测（0.2，M4 Max）](docs/multi-display.zh-CN.md)中，五路同时播放时，使用节能副本后主进程平均 CPU 占用从 11.43% 降至 5.58%。副本帧率为 15–20 fps，原片为 30–60 fps。
 
 ## 核心特性
 

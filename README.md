@@ -2,11 +2,19 @@
 
 English | [简体中文](README.zh-CN.md)
 
+[Website](https://whynpc9.github.io/MistWall/) · [Download the latest DMG](https://github.com/whynpc9/MistWall/releases/latest) · [Release guide](docs/releasing.md)
+
+Requires Apple Silicon and macOS 26 or later. Open the DMG and drag MistWall to Applications. The current build is ad hoc signed and has not been notarized by Apple. macOS may block the first launch.
+
 A measurable, controllable, low-overhead local video wallpaper app built for Apple Silicon (benchmarked on M4 Max). Written in Swift 6 with AppKit, SwiftUI, AVFoundation, and AppIntents, targeting macOS 26 natively on `arm64` under the MIT License. Zero runtime FFmpeg dependency, no online catalog, no accounts, and no persistent privileged helper daemon.
 
 MistWall follows your macOS language preferences by default. Open the gear in the sidebar and choose **Settings → Language** to switch between **System Default**, **简体中文**, and **English**. Changes take effect immediately and persist across launches. Shortcuts, Focus, and system controls use the language set by macOS.
 
-![Control panel in single-display mode](docs/panel.png)
+![MistWall with five simulated displays, four playing and one paused](docs/panel.png)
+
+*Current native panel with a simulated five-display layout and sample videos.*
+
+In our [five-display benchmark (0.2, M4 Max)](docs/multi-display.md), economy copies reduced average main-process CPU from 11.43% to 5.58% with all five displays playing. Copies ran at 15–20 fps versus 30–60 fps for the originals.
 
 ## Key Features
 
