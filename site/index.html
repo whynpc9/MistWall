@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MistWall · 岚映 — Video wallpapers for Mac</title>
+  <meta name="description" content="Set a local video on every Mac display. MistWall pauses covered desktops and shares efficient HEVC copies. Free and open source for Apple Silicon.">
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="style.css">
+  <script>
+    const lang = new URLSearchParams(location.search).get('lang') || navigator.language;
+    const chinese = lang.startsWith('zh');
+    if (chinese) {
+      document.documentElement.lang = 'zh-CN';
+      document.title = '岚映 MistWall · Mac 多屏动态壁纸';
+    }
+  </script>
+</head>
+<body>
+  <header>
+    <div class="brand"><img src="icon.png" alt="" width="46" height="46">MistWall<span lang="zh">岚映</span></div>
+    <nav>
+      <a href="?lang=zh" lang="en" hreflang="zh-CN">简体中文</a>
+      <a href="?lang=en" lang="zh" hreflang="en">English</a>
+      <a href="https://github.com/whynpc9/MistWall">GitHub ↗</a>
+    </nav>
+  </header>
+  <main>
+    <div class="landscape" aria-hidden="true">
+      <video muted loop playsinline preload="none" poster="dusk.jpg" src="Dusk.mp4"></video>
+    </div>
+    <section class="intro">
+      <h1 lang="en">Live wallpaper.<br>On every display.</h1>
+      <h1 lang="zh">每一屏，<br>都有自己的风景。</h1>
+      <p lang="en">Give each display its own local video. MistWall pauses playback when windows cover the desktop.</p>
+      <p lang="zh">为每块屏幕选一段本地视频。窗口遮住桌面时，岚映会自动暂停那块屏幕的播放。</p>
+      <a class="download" href="https://github.com/whynpc9/MistWall/releases/latest">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>
+        <span lang="en">Download for Mac</span><span lang="zh">下载 Mac 版</span>
+      </a>
+      <small>Apple Silicon · macOS 26+ · <span lang="en">Free &amp; open source</span><span lang="zh">免费开源</span></small>
+      <button id="motion" hidden><span id="symbol" aria-hidden="true"></span><span id="label"></span></button>
+    </section>
+    <figure>
+      <a lang="en" href="panel.png"><img width="2008" height="1152" src="panel.png" alt="MistWall control panel with five displays, one paused"></a>
+      <a lang="zh" href="panel.zh-CN.png"><img width="2008" height="1152" src="panel.zh-CN.png" alt="岚映控制面板，五块显示器中的一块已暂停"></a>
+      <figcaption lang="en">Simulated five-display setup · Select a display or drag to swap wallpapers in the app.</figcaption>
+      <figcaption lang="zh">五屏模拟布局 · 在应用中点选屏幕，或拖动交换壁纸。</figcaption>
+    </figure>
+    <section class="performance">
+      <div>
+        <h2 lang="en">Five screens, about half the CPU.</h2>
+        <h2 lang="zh">五屏同时播放，<br>CPU 占用降约一半。</h2>
+        <p lang="en">MistWall can make smaller HEVC copies and share them across displays. In our five-screen test, the copies ran at 15–20 fps instead of the originals’ 30–60 fps. Switch back anytime.</p>
+        <p lang="zh">岚映可以生成更轻量的 HEVC 节能副本，供多块屏幕共用。五屏测试中，副本以 15–20 帧播放，原片为 30–60 帧。想要更流畅的画面，随时可以切回原片。</p>
+        <a lang="en" href="https://github.com/whynpc9/MistWall/blob/master/docs/multi-display.md">Read the benchmark ↗</a>
+        <a lang="zh" href="https://github.com/whynpc9/MistWall/blob/master/docs/multi-display.zh-CN.md">查看五屏实测 ↗</a>
+      </div>
+      <div class="chart">
+        <h3 lang="en">Average main-process CPU</h3><h3 lang="zh">主进程平均 CPU 占用</h3>
+        <div><span lang="en">Originals</span><span lang="zh">原片</span><b>11.43%</b></div>
+        <div><span lang="en">Economy copies</span><span lang="zh">节能副本</span><b>5.58%</b></div>
+        <small>M4 Max · MistWall 0.2 · 5 × <span lang="en">video</span><span lang="zh">视频</span> · 80 s</small>
+      </div>
+    </section>
+    <section class="features">
+      <article><h3 lang="en">Day into night</h3><h3 lang="zh">跟随日夜</h3>
+        <p lang="en">Pair two videos with Light and Dark Mode, or rotate through a folder of favorites.</p>
+        <p lang="zh">为浅色和深色外观分别选片，或从本地文件夹轮播喜欢的视频。</p></article>
+      <article><h3 lang="en">Ready for Focus</h3><h3 lang="zh">配合专注模式</h3>
+        <p lang="en">Pause for a presentation or use Shortcuts to change the scene without opening the panel.</p>
+        <p lang="zh">演示时自动暂停，也可以用快捷指令直接切换壁纸，无需打开面板。</p></article>
+      <article><h3 lang="en">Local by design</h3><h3 lang="zh">视频留在本机</h3>
+        <p lang="en">Your videos stay on your Mac. No account, online catalog or screen recording permission needed.</p>
+        <p lang="zh">无需注册账号或访问在线图库，也不需要录屏权限。你的视频始终留在本机。</p></article>
+    </section>
+  </main>
+  <footer>
+    <a href="https://github.com/whynpc9/MistWall/releases/latest"><span lang="en">Latest release ↗</span><span lang="zh">最新版本 ↗</span></a>
+    <span lang="en">Ad hoc signed, without Apple notarization. macOS may block the first launch.</span>
+    <span lang="zh">当前版本采用临时签名，未经 Apple 公证。macOS 可能阻止首次启动。</span>
+  </footer>
+  <script>
+    const video = document.querySelector('video');
+    const button = document.querySelector('#motion');
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+    function update() {
+      document.querySelector('#symbol').textContent = video.paused ? '▶' : 'Ⅱ';
+      document.querySelector('#label').textContent = chinese
+        ? (video.paused ? '播放暮色湖光' : '暂停暮色湖光')
+        : (video.paused ? 'Play Dusk' : 'Pause Dusk');
+    }
+    function play() { video.play().catch(update); }
+    video.onplay = video.onpause = update;
+    button.onclick = () => video.paused ? play() : video.pause();
+    button.hidden = false;
+    update();
+    if (!reduced.matches && !navigator.connection?.saveData) play();
+    reduced.onchange = () => { if (reduced.matches) video.pause(); };
+  </script>
+</body>
+</html>
