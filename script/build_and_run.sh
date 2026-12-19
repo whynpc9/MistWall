@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source script/toolchain.sh
+source script/version.sh
 mode="${1:-run}"
 name=MistWall
 bundle="$PWD/dist/$name.app"
@@ -103,8 +104,8 @@ cat > "$bundle/Contents/Info.plist" <<PLIST
   <key>CFBundleExecutable</key><string>MistWall</string>
   <key>CFBundleIconFile</key><string>MistWall.icns</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleVersion</key><string>3</string>
-  <key>CFBundleShortVersionString</key><string>0.3.0</string>
+  <key>CFBundleVersion</key><string>$build_number</string>
+  <key>CFBundleShortVersionString</key><string>$version</string>
   <key>CFBundleDevelopmentRegion</key><string>en</string>
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>NSPrincipalClass</key><string>NSApplication</string>

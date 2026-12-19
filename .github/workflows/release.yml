@@ -1,0 +1,57 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Test and verify the disk image
+        run: |
+          DEVELOPER_DIR="$(xcode-select -p)"
+          export DEVELOPER_DIR
+          xcodebuild -version
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            ./script/release.sh package "$GITHUB_REF_NAME"
+          else
+            ./script/release.sh package
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: MistWall-arm64
+          path: dist/MistWall-*-arm64.dmg*
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: MistWall-arm64
+          path: dist
+      - name: Verify checksums and publish with release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          file="MistWall-${GITHUB_REF_NAME#v}-arm64.dmg"
+          (cd dist && sha256sum -c "$file.sha256")
+          gh release create "$GITHUB_REF_NAME" --verify-tag \
+            --title "MistWall ${GITHUB_REF_NAME#v}" \
+            --notes-file "docs/releases/$GITHUB_REF_NAME.md" \
+            "dist/$file" "dist/$file.sha256"
