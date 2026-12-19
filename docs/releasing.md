@@ -11,3 +11,5 @@ For a transient CI failure, rerun failed jobs on the same tag. If upload left an
 ## Website
 
 Select **GitHub Actions** as the Pages source. Changes to the site or its shared media on master deploy independently of releases. The download button always opens the latest GitHub Release.
+
+To preview the website locally with FFmpeg and WebP tools installed, run `./script/build_site.sh` and open `dist/site/index.html`. The site uses smaller previews and links to the original screenshots.

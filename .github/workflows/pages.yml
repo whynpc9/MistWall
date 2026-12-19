@@ -4,6 +4,7 @@ on:
     branches: [master]
     paths:
       - site/**
+      - script/build_site.sh
       - docs/panel*.png
       - Resources/Dusk.mp4
       - .github/workflows/pages.yml
@@ -30,10 +31,13 @@ jobs:
         with:
           persist-credentials: false
       - name: Assemble static site with the app's built-in scene
-        run: cp Resources/Dusk.mp4 docs/panel.png docs/panel.zh-CN.png site/
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg webp
+          ./script/build_site.sh
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
-          path: site
+          path: dist/site
       - id: deployment
         uses: actions/deploy-pages@v5

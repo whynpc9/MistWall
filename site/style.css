@@ -27,7 +27,7 @@ a:hover { text-decoration: underline; text-underline-offset: 4px }
     linear-gradient(#08192c70, transparent 24%);
 }
 .intro { position: relative; padding-top: clamp(55px, 5.5vw, 98px); height: calc(var(--height) - 178px) }
-h1, h2 { letter-spacing: -.055em; line-height: 1.04; text-wrap: balance }
+h1, h2 { letter-spacing: -.04em; line-height: 1.04; text-wrap: balance }
 h1 { font-size: clamp(52px, 5vw, 76px); font-weight: 680 }
 h1:lang(zh), h2:lang(zh) { letter-spacing: -.04em; line-height: 1.16 }
 .intro p { max-width: 435px; margin: 23px 0 28px; line-height: 1.55; font-size: 19px; text-shadow: 0 1px 8px #0005 }
@@ -73,13 +73,13 @@ footer { gap: 18px; flex-wrap: wrap }
   .brand { font-size: 18px; gap: 5px }
   .brand img { width: 36px; height: 36px }
   nav { font-size: 13px; gap: 14px }
-  .landscape video { height: 66%; position: absolute; bottom: 0; object-position: 52% center }
-  .landscape::after { background: linear-gradient(#10253d 0%, #1a3c57 34%, transparent 56%, transparent 70%, #0a111e 99%) }
+  .landscape video { height: 57%; position: absolute; bottom: 0; object-position: 52% center }
+  .landscape::after { background: linear-gradient(#10253d 0%, #1a3c57 43%, transparent 61%, transparent 70%, #0a111e 99%) }
   .intro { padding-top: 37px; height: 555px }
   h1 { font-size: clamp(32px, 9.8vw, 52px) }
   .intro p { width: 100%; font-size: 16px; margin: 16px 0 20px }
   .download { padding: 13px 19px; font-size: 15px }
-  small { font-size: 12px; text-shadow: 0 1px 5px #071325 }
+  small { font-size: 12px; color: white; text-shadow: 0 1px 5px #071325 }
   button { bottom: 28px; font-size: 12px }
   figure { width: 94% }
   figcaption { padding: 0 5%; font-size: 13px }
