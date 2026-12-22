@@ -1,87 +1,191 @@
+@font-face {
+  font-family: "Mona Sans"; src: url(mona-sans.woff2) format("woff2");
+  font-weight: 400 700; font-stretch: 100% 125%; font-display: swap;
+}
+/* Colours come from the day and night renders of the bundled lake scene. */
 :root {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  color: #fafaff;
-  background: #0a111e;
-  color-scheme: dark;
-  --height: clamp(640px, 53vw, 840px);
+  color-scheme: light dark;
+  --ground: light-dark(#dce7e8, #0a1428);
+  --ink: light-dark(#0e2c38, #e6edf6);
+  --soft: light-dark(#3f5b66, #a3b5cf);
+  --rule: light-dark(#0e2c3829, #e6edf626);
+  --bar: light-dark(#2d7480, #7f9fd0);
+  --button: light-dark(#0e2c38, #fff7cb);
+  --on-button: light-dark(#fff, #0a1428);
+  --window: light-dark(#fbfdfd, #1d2a44);
+  --titlebar: light-dark(#eaf0f1, #28364f);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", "Noto Sans SC", "Noto Sans CJK SC", sans-serif;
+  font-size: 17px; line-height: 1.55;
+  color: var(--ink); background: var(--ground);
 }
+:root[data-theme=light] { color-scheme: light }
+:root[data-theme=dark] { color-scheme: dark }
 * { box-sizing: border-box }
-html:lang(en) [lang=zh], html:lang(zh) [lang=en], [hidden] { display: none }
-body, h1, h2, h3, p { margin: 0 }
-header, section, footer { width: min(1120px, 86%); margin: auto }
-header, nav, .brand, footer, .download, button { display: flex; align-items: center }
-header, footer { justify-content: space-between }
-header { height: 92px }
-.brand { font-size: 22px; gap: 9px; font-weight: 700; letter-spacing: -.035em }
-.brand img { margin-left: -5px }
-nav { gap: 28px; font-size: 15px }
-a { color: inherit; text-decoration: none; font-weight: 550 }
-a:hover { text-decoration: underline; text-underline-offset: 4px }
-.landscape, .landscape::after { position: absolute; inset: 0 }
-.landscape { z-index: -1; height: var(--height); overflow: hidden }
-.landscape video { width: 100%; height: 100%; object-fit: cover; object-position: 45% 42% }
-.landscape::after {
-  content: "";
-  background: linear-gradient(0deg, #0a111e, transparent 32%),
-    linear-gradient(90deg, #071325cf, #0c142981 35%, transparent 63%),
-    linear-gradient(#08192c70, transparent 24%);
+html:lang(en) [lang=zh], html:lang(zh) [lang=en], [hidden] { display: none !important }
+body, h1, h2, p, figure, dl, dd, ol { margin: 0 }
+main { overflow-x: clip }
+body { transition: background-color .6s; background: var(--ground) }
+.wrap { width: min(1300px, 100% - 2 * clamp(20px, 4.8vw, 70px)); margin-inline: auto }
+a { color: inherit; text-underline-offset: .22em; text-decoration-thickness: 1px }
+button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer }
+:focus-visible { outline: 3px solid light-dark(#2d7480, #fff7cb); outline-offset: 3px }
+
+header, header nav, footer, footer nav, .brand { display: flex; align-items: center }
+header { height: 76px; justify-content: space-between }
+.brand { gap: 8px; font-weight: 650; font-size: 19px; text-decoration: none; letter-spacing: -.01em; margin-left: -4px }
+nav { gap: 26px; font-size: 15px }
+nav a { text-decoration: none; padding-block: 8px }
+nav a:hover { text-decoration: underline }
+
+h1, h2 {
+  font-family: "Mona Sans", -apple-system, "PingFang SC", "Noto Sans SC", "Noto Sans CJK SC", sans-serif;
+  font-stretch: 125%; font-weight: 560; letter-spacing: -.035em; line-height: 1.06; text-wrap: balance;
 }
-.intro { position: relative; padding-top: clamp(55px, 5.5vw, 98px); height: calc(var(--height) - 178px) }
-h1, h2 { letter-spacing: -.04em; line-height: 1.04; text-wrap: balance }
-h1 { font-size: clamp(52px, 5vw, 76px); font-weight: 680 }
-h1:lang(zh), h2:lang(zh) { letter-spacing: -.04em; line-height: 1.16 }
-.intro p { max-width: 435px; margin: 23px 0 28px; line-height: 1.55; font-size: 19px; text-shadow: 0 1px 8px #0005 }
+h1 { font-size: clamp(38px, 7.3vw, 109px); margin-top: clamp(16px, 2vw, 30px) }
+h2 { font-size: clamp(31px, 3.7vw, 54px) }
+h1:lang(zh), h2:lang(zh) { font-weight: 600; letter-spacing: -.01em; line-height: 1.22 }
+h1:lang(zh) { font-size: clamp(29px, 7.2vw, 104px); letter-spacing: -.03em }
+p { text-wrap: pretty }
+small, .note, figcaption { font-size: 14px; color: var(--soft) }
+section p { max-width: 34em }
+
+.lead { display: flex; justify-content: space-between; align-items: start; gap: 24px 60px; margin: clamp(18px, 2vw, 28px) 0 clamp(30px, 3.2vw, 46px) }
+.lead > p { font-size: clamp(17px, 1.45vw, 20px); max-width: 32em }
+.get { flex: none }
 .download {
-  background: #fff; color: #0f1e33; padding: 16px 26px; width: fit-content; gap: 10px;
-  font-size: 17px; font-weight: 650; border-radius: 32px; box-shadow: 0 4px 20px #07132538;
+  display: inline-block; padding: 14px 28px; border-radius: 40px; font-weight: 600; text-decoration: none;
+  background: var(--button); color: var(--on-button); transition: transform .2s;
 }
-.download:hover { text-decoration: none; background: #ffebcf }
-small { display: block; margin-top: 14px; font-size: 13px; color: #d7dfeb }
-button {
-  position: absolute; right: 0; bottom: 60px; padding: 10px 15px; gap: 8px;
-  border: 1px solid #ffffff52; background: #0b1c2e8c; color: white; border-radius: 24px; cursor: pointer;
+.download:hover { transform: translateY(-2px) }
+.download:active { transform: none }
+small { display: block; margin-top: 10px }
+
+/* The desk: five displays placed on a 1300 × 592 grid, all in fractions of its width. */
+.desk { --u: calc(100cqw / 1300); position: relative; height: calc(592 * var(--u)) }
+.hero { container-type: inline-size }
+#cast { position: absolute; left: -9%; top: -14%; width: 118%; height: 128%; filter: blur(clamp(18px, 2.6vw, 38px)) saturate(1.15); opacity: .62; pointer-events: none }
+.display, .window {
+  position: absolute; left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u)); width: calc(var(--w) * var(--u));
 }
-button:hover { background: #14233d }
-#symbol { width: 12px; font-size: 11px }
-figure { width: min(1004px, 86%); margin: 0 auto; text-align: center }
-figure img { display: block; width: 100%; height: auto; border-radius: 2% / 3.5%; box-shadow: 0 24px 74px #0005 }
-figcaption, footer { color: #acb9cc; font-size: 14px; line-height: 1.6 }
-figcaption { margin-top: 22px }
-.performance, .features { display: grid; gap: 9%; align-items: center }
-.performance { grid-template-columns: 1fr 1fr; padding: 105px 0 }
-h2 { font-size: clamp(36px, 3.8vw, 52px) }
-section:not(.intro) p { line-height: 1.65; color: #bec9dc; margin: 16px 0 }
-section:not(.intro) a, footer a { color: #ffc6a5 }
-.chart div { display: flex; justify-content: space-between; position: relative; padding-bottom: 20px; margin: 27px 0 }
-.chart div::after { content: ""; position: absolute; bottom: 0; height: 9px; border-radius: 8px; width: 100%; background: #899ec4 }
-.chart div + div::after { width: 48.82%; background: #ffbf9e }
-.chart small { color: #a5b3c9 }
-.features, footer { border-top: 1px solid #ffffff25; padding: 52px 0 }
-.features { grid-template-columns: repeat(3, 1fr); gap: 6%; align-items: start }
-h3 { font-size: 21px; letter-spacing: -.02em }
-footer { gap: 18px; flex-wrap: wrap }
-@media (max-width: 900px) {
-  .landscape video { object-position: 39% center }
-  h1 { font-size: 5.5vw }
-  .intro p { width: 55%; font-size: 17px }
-  .performance, .features { grid-template-columns: 1fr; gap: 30px; padding: 55px 0 }
-  .features p { margin-bottom: 0 }
+.display { --h: calc(var(--w) * 9 / 16) }
+.d5 { --x: 0; --y: 0; --w: 198; --h: 352 }
+.d3 { --x: 222; --y: 0; --w: 556 }
+.d4 { --x: 802; --y: 33; --w: 498 }
+.d2 { --x: 222; --y: 352; --w: 206 }
+.d1 { --x: 452; --y: 352; --w: 326; --h: 204 }
+.screen {
+  display: block; width: 100%; height: calc(var(--h) * var(--u)); padding: clamp(3px, .42cqw, 6px);
+  background: #10161b; border-radius: clamp(5px, .7cqw, 9px); box-shadow: 0 12px 30px -10px light-dark(#0e2c3870, #000c), 0 0 0 1px light-dark(#0000, #ffffff1f);
 }
-@media (max-width: 640px) {
-  :root { --height: 680px }
-  header { height: 68px }
-  .brand { font-size: 18px; gap: 5px }
-  .brand img { width: 36px; height: 36px }
-  nav { font-size: 13px; gap: 14px }
-  .landscape video { height: 57%; position: absolute; bottom: 0; object-position: 52% center }
-  .landscape::after { background: linear-gradient(#10253d 0%, #1a3c57 43%, transparent 61%, transparent 70%, #0a111e 99%) }
-  .intro { padding-top: 37px; height: 555px }
-  h1 { font-size: clamp(32px, 9.8vw, 52px) }
-  .intro p { width: 100%; font-size: 16px; margin: 16px 0 20px }
-  .download { padding: 13px 19px; font-size: 15px }
-  small { font-size: 12px; color: white; text-shadow: 0 1px 5px #071325 }
-  button { bottom: 28px; font-size: 12px }
-  figure { width: 94% }
-  figcaption { padding: 0 5%; font-size: 13px }
-  footer { flex-direction: column; align-items: start }
+.screen video { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: clamp(2px, .35cqw, 4px); pointer-events: none }
+.d5 video { object-position: var(--crop, 50%) }
+.laptop .screen { border-radius: 12px 12px 0 0 }
+.laptop::after {
+  content: ""; display: block; height: clamp(5px, .7cqw, 9px); margin: 0 -4.5%; border-radius: 1px 1px 10px 10px;
+  background: linear-gradient(light-dark(#c3ced2, #75839a), light-dark(#93a3a9, #465269));
+}
+.display figcaption { display: flex; justify-content: space-between; gap: 8px; margin-top: 5px; font-size: 13px; line-height: 1.4; white-space: nowrap; color: var(--ink) }
+.laptop figcaption { position: absolute; top: calc(100%); left: 0; right: 0 }
+.state::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 6px; background: var(--bar); vertical-align: 1px }
+.off .state::before { background: none; box-shadow: inset 0 0 0 1.5px var(--soft) }
+.off .state { color: var(--soft) }
+
+.window {
+  --x: 868; --y: 378; --w: 366; height: calc(196 * var(--u)); z-index: 2; display: flex; flex-direction: column;
+  overflow: hidden; border-radius: 11px; background: var(--window); cursor: grab; user-select: none; -webkit-user-select: none;
+  box-shadow: 0 18px 44px -12px light-dark(#0e2c3899, #000), 0 0 0 1px light-dark(#0e2c3826, #ffffff2e);
+  transition: left .7s cubic-bezier(.3, .9, .3, 1), top .7s cubic-bezier(.3, .9, .3, 1), width .7s cubic-bezier(.3, .9, .3, 1), height .7s cubic-bezier(.3, .9, .3, 1);
+}
+.window.drag { transition: none; cursor: grabbing }
+.titlebar { flex: none; height: 28px; display: flex; align-items: center; gap: 7px; padding: 0 10px; background: var(--titlebar); touch-action: none }
+.titlebar i, #zoom { width: 11px; height: 11px; border-radius: 50%; background: #f0655b }
+.titlebar i + i { background: #f2bd3f }
+#zoom { background: #4fc05a; position: relative }
+#zoom::after { content: ""; position: absolute; inset: -9px }
+.window p { margin: auto; padding: 8px 16px; text-align: center; font-size: clamp(13px, 1.45cqw, 17px); line-height: 1.4; max-width: 20em; text-wrap: balance }
+.window:not(.on) .covering, .window.on .idle { display: none }
+
+.readout { display: flex; align-items: baseline; gap: 10px 24px; margin-top: 34px }
+#count { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums }
+#all { flex: none; text-decoration: underline; text-underline-offset: .22em; text-decoration-thickness: 1px }
+.readout .note { margin-left: auto; max-width: 46em }
+
+.panel, .cost, .manners, .install { padding-block: clamp(80px, 10vw, 150px) }
+.panel .split { display: grid; grid-template-columns: 1.2fr 1fr; gap: 20px 60px; align-items: end; margin-bottom: clamp(30px, 4vw, 54px) }
+.panel img { display: block; width: 100%; height: auto; border-radius: 1.5% / 2.6%; box-shadow: 0 30px 70px -24px light-dark(#0e2c38a6, #000) }
+.panel figcaption { margin-top: 16px }
+
+.hours { position: relative; overflow: hidden; height: clamp(620px, 58vw, 100vh); isolation: isolate; text-align: center; background: light-dark(#65a7bf, #091023) }
+/* The sky's top edge is one flat colour, so the ground above the video continues it. */
+.hours video { position: absolute; left: 0; bottom: 0; z-index: -1; width: 100%; height: 84%; object-fit: cover; object-position: 60% 0; transition: opacity .9s }
+.hours .wrap { padding-top: clamp(44px, 4.6vw, 70px) }
+.hours p { max-width: 30em; margin: 16px auto 22px; font-size: 18px }
+:root:not([data-theme=dark]) .night, :root[data-theme=dark] .day { opacity: 0 }
+.appearance { display: inline-flex; padding: 4px; border-radius: 30px; background: light-dark(#ffffff70, #ffffff24) }
+.appearance button { padding: 9px 24px; border-radius: 30px; font-weight: 600; font-size: 16px }
+.appearance [aria-pressed=true] { background: var(--button); color: var(--on-button) }
+
+.cost { display: grid; grid-template-columns: 5fr 6fr; gap: 50px clamp(40px, 8vw, 120px) }
+.cost p { margin-top: 20px }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums }
+caption { text-align: left; font-weight: 600; padding-bottom: 10px }
+th { text-align: left; font-weight: 400 }
+td { text-align: right; white-space: nowrap }
+.tiers { margin-top: 34px; font-size: 15px }
+.tiers :is(th, td) { padding: 9px 0; border-top: 1px solid var(--rule) }
+.bars thead { font-size: 14px; color: var(--soft) }
+.bars th:not(:first-child) { text-align: right }
+.bars :is(th, td):not(:first-child) { padding-left: 22px }
+.bars tbody :is(th, td) { padding-block: 22px 26px; vertical-align: top }
+.bars tbody td:nth-child(2) { font-weight: 600 }
+.bars tbody tr { position: relative; background: linear-gradient(var(--bar), var(--bar)) 0 calc(100% - 4px) / calc(var(--v) / 11.43 * 100%) 12px no-repeat }
+
+.manners h2 { max-width: 12em }
+.manners { padding-top: 0 }
+dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 clamp(30px, 4vw, 60px); margin-top: clamp(34px, 4vw, 56px) }
+dl div { border-top: 1px solid var(--rule); padding: 22px 0 38px }
+dt { font-weight: 600; font-size: 18px }
+dd { margin-top: 6px; color: var(--soft) }
+
+.install { display: grid; grid-template-columns: 5fr 6fr; gap: 40px clamp(40px, 8vw, 120px); border-top: 1px solid var(--rule); padding-block: clamp(60px, 7vw, 100px) }
+.install .download { margin-top: 28px }
+ol { padding-left: 1.5em }
+li { padding: 0 0 16px 8px; max-width: 34em }
+li::marker { color: var(--soft); font-variant-numeric: tabular-nums }
+
+footer { justify-content: space-between; flex-wrap: wrap; gap: 8px 30px; padding-block: 26px 40px; font-size: 14px; color: var(--soft); border-top: 1px solid var(--rule) }
+footer nav { font-size: inherit }
+
+@media (max-width: 1000px) {
+  /* Too narrow for a word: the dot stays, the word is kept for screen readers. */
+  :is(.d5, .d2) .state { width: 7px; overflow: hidden; flex: none }
+  :is(.d5, .d2) .state::before { margin-right: 12px }
+  .display figcaption { margin-top: 3px; font-size: 12px }
+  .readout { flex-wrap: wrap }
+  .readout .note { margin-left: 0 }
+  .cost, .install { grid-template-columns: 1fr }
+  dl { grid-template-columns: 1fr 1fr }
+}
+@media (max-width: 760px) {
+  :root { font-size: 16px }
+  header { height: 64px }
+  nav { gap: 18px }
+  .lead, .panel .split { display: block }
+  .get, .panel .split p { margin-top: 20px }
+  /* Same five displays, restacked on a 360-unit grid. */
+  .desk { --u: calc(100cqw / 360); height: calc(690 * var(--u)) }
+  .d3 { --x: 0; --y: 0; --w: 360 }
+  .d5 { --x: 0; --y: 236; --w: 112; --h: 199 }
+  .d4 { --x: 128; --y: 236; --w: 232 }
+  .d2 { --x: 0; --y: 469; --w: 112 }
+  .d1 { --x: 134; --y: 400; --w: 220; --h: 137 }
+  .window { --x: 40; --y: 572; --w: 280; height: calc(112 * var(--u)) }
+  .titlebar { height: 32px }
+  dl { grid-template-columns: 1fr }
+  dl div { padding-bottom: 24px }
+  .hours { height: 680px }
+  .hours video { height: 70%; object-position: 65% 0 }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important }
 }
